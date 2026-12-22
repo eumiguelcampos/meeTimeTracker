@@ -1,0 +1,703 @@
+﻿<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>meeTimeTracker — Protótipo</title>
+<style>
+  :root{
+    --bg:#000000; --panel:#1A1A1A; --panel2:#1A1A1A; --line:rgba(191,191,191,.18);
+    --text:#FFFFFF; --muted:#BFBFBF; --acc:#00BFFF; --acc-d:rgba(0,191,255,.16);
+    --warn:#FACC15; --warn-d:rgba(250,204,21,.14); --ok:#34D399; --bad:#F87171;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--text);
+    font-family:"Segoe UI",system-ui,-apple-system,Arial,sans-serif;font-size:14px}
+  button,input,select{font:inherit;color:inherit}
+  .num{font-variant-numeric:tabular-nums}
+
+  .app{display:grid;grid-template-columns:208px 1fr;min-height:100vh}
+
+  /* Sidebar */
+  aside{background:#000000;border-right:1px solid var(--line);padding:18px 12px;display:flex;flex-direction:column;gap:4px}
+  .brand{display:flex;align-items:center;gap:10px;padding:4px 8px 22px}
+  .mark{width:30px;height:30px;border-radius:8px;background:var(--acc);display:grid;place-items:center;color:#042724;font-weight:800}
+  .brand b{font-size:15px;letter-spacing:.2px}
+  .nav button{all:unset;cursor:pointer;display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:9px;color:var(--muted);width:100%}
+  .nav button:hover{background:var(--panel);color:var(--text)}
+  .nav button.on{background:var(--acc-d);color:var(--acc)}
+  .nav svg{width:18px;height:18px;flex:none}
+  .side-foot{margin-top:auto;padding:12px;border-top:1px solid var(--line);color:var(--muted);font-size:12px}
+
+  /* Main */
+  main{padding:26px 30px 40px;min-width:0}
+  .top{display:flex;align-items:center;justify-content:space-between;margin-bottom:22px;gap:16px}
+  h1{font-size:22px;margin:0;font-weight:650;letter-spacing:.2px}
+  .tray{display:flex;align-items:center;gap:10px;background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:7px 14px 7px 8px;cursor:pointer;all:unset;box-sizing:border-box}
+  .tray .ic{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;background:var(--panel2)}
+  .tray .dot{width:10px;height:10px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 3px rgba(52,211,153,.18)}
+  .tray.paused .dot{background:var(--warn);box-shadow:0 0 0 3px rgba(250,204,21,.18)}
+  .tray small{color:var(--muted);font-size:12px}
+  .trayWrap{position:relative}
+  .tpanel{position:absolute;right:0;top:50px;width:270px;background:#1A1A1A;border:1px solid rgba(191,191,191,.18);border-radius:14px;padding:18px;display:none;z-index:30;box-shadow:0 16px 40px rgba(0,0,0,.6)}
+  .tpanel.on{display:block}
+  .tp-timer{font-size:40px;font-weight:300;margin:8px 0 4px;letter-spacing:.5px}
+
+  .screen{display:none}
+  .screen.on{display:block}
+
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px}
+  .grid2{display:grid;grid-template-columns:1.25fr 1fr;gap:18px}
+  .grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+  .stack{display:grid;gap:18px}
+  .label{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.8px}
+
+  /* Buttons & fields */
+  .btn{background:var(--acc);color:#000000;border:0;border-radius:9px;padding:9px 16px;font-weight:650;cursor:pointer}
+  .btn:hover{filter:brightness(1.07)}
+  .btn.ghost{background:transparent;color:var(--text);border:1px solid var(--line)}
+  .btn.ghost:hover{background:var(--panel2)}
+  .btn.sm{padding:6px 11px;font-size:12.5px;border-radius:8px}
+  .btn:disabled{opacity:.4;cursor:not-allowed;filter:none}
+  .field{background:var(--bg);border:1px solid var(--line);border-radius:9px;padding:9px 12px;min-width:0;width:100%}
+  .field:focus{outline:2px solid var(--acc-d);border-color:var(--acc)}
+  select.field{appearance:auto}
+  .row{display:flex;align-items:center;gap:10px}
+  .spread{display:flex;align-items:center;justify-content:space-between;gap:12px}
+
+  .pill{display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:600;white-space:nowrap}
+  .pill.ok{background:rgba(52,211,153,.14);color:var(--ok)}
+  .pill.warn{background:var(--warn-d);color:var(--warn)}
+  .pill.bad{background:rgba(248,113,113,.14);color:var(--bad)}
+  .pill.acc{background:var(--acc-d);color:var(--acc)}
+  .pill.mute{background:var(--panel2);color:var(--muted)}
+
+  /* Toggle */
+  .sw{position:relative;width:42px;height:24px;flex:none;cursor:pointer}
+  .sw input{opacity:0;position:absolute;inset:0;margin:0;cursor:pointer}
+  .sw span{position:absolute;inset:0;background:rgba(191,191,191,.3);border-radius:999px;transition:.2s}
+  .sw span::after{content:"";position:absolute;width:18px;height:18px;left:3px;top:3px;background:#BFBFBF;border-radius:50%;transition:.2s}
+  .sw input:checked + span{background:var(--acc)}
+  .sw input:checked + span::after{transform:translateX(18px);background:#000000}
+
+  /* Dashboard */
+  .live{position:relative;overflow:hidden}
+  .live .timer{font-size:64px;font-weight:300;letter-spacing:1px;margin:10px 0 6px;line-height:1}
+  .live .sub{font-size:16px;color:#BFBFBF}
+  .live .sub b{color:var(--text);font-weight:600}
+  .live.paused .timer{color:var(--warn)}
+  .stat{font-size:30px;font-weight:300;margin-top:6px}
+  .bars{display:grid;gap:12px;margin-top:14px}
+  .bar{display:grid;grid-template-columns:150px 1fr 74px;gap:12px;align-items:center;font-size:13px}
+  .bar .track{height:10px;background:var(--panel2);border-radius:99px;overflow:hidden}
+  .bar .fill{height:100%;border-radius:99px}
+  .bar .v{text-align:right;color:#BFBFBF}
+  .ptag{display:inline-flex;align-items:center;gap:8px}
+  .ptag i{width:9px;height:9px;border-radius:3px;display:inline-block}
+
+  /* Programs */
+  .search{max-width:340px}
+  .plist{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:16px}
+  .prog{display:flex;align-items:center;gap:14px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+  .prog.sel{border-color:var(--acc);background:linear-gradient(0deg,rgba(0,191,255,.06),rgba(0,191,255,.06)),var(--panel)}
+  .prog .ico{width:36px;height:36px;border-radius:9px;display:grid;place-items:center;font-weight:800;color:#000000;flex:none}
+  .prog .meta{flex:1;min-width:0}
+  .prog .meta b{display:block;font-weight:600}
+  .prog .meta span{color:var(--muted);font-size:12.5px}
+  .group-t{margin:22px 0 0;color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.8px}
+
+  /* History */
+  table{width:100%;border-collapse:collapse}
+  th{text-align:left;color:var(--muted);font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.6px;padding:10px 12px;border-bottom:1px solid var(--line)}
+  td{padding:12px;border-bottom:1px solid var(--line);vertical-align:middle}
+  tr.sess:hover td{background:rgba(255,255,255,.015)}
+  tr.saved td{color:#BFBFBF}
+  .day{padding:18px 12px 8px;color:var(--muted);font-size:13px;font-weight:600}
+  .cb{width:17px;height:17px;accent-color:var(--acc);cursor:pointer}
+  .tc{font-variant-numeric:tabular-nums;white-space:nowrap}
+  td.nw{white-space:nowrap}
+  .sub-s{color:var(--muted);font-size:12px}
+  .hist-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
+  .card.flush{padding:0;overflow-x:auto}
+  .card.flush table{min-width:980px}
+
+  /* Reports */
+  .form-l{display:grid;gap:16px}
+  .chips{display:flex;flex-wrap:wrap;gap:8px}
+  .chip{all:unset;cursor:pointer;border:1px solid var(--line);border-radius:999px;padding:7px 13px;color:var(--muted);display:inline-flex;gap:8px;align-items:center}
+  .chip.on{border-color:var(--acc);color:var(--text);background:var(--acc-d)}
+  .chip i{width:8px;height:8px;border-radius:50%;background:currentColor;opacity:.9}
+  .paper{background:#F6F7F9;color:#16191F;border-radius:10px;padding:26px 28px}
+  .paper h2{margin:0 0 4px;font-size:18px}
+  .paper .meta2{color:#5B6475;font-size:12.5px;margin-bottom:16px}
+  .paper table th{color:#5B6475;border-bottom:1px solid #D9DEE7;font-size:11px}
+  .paper table td{border-bottom:1px solid #E6E9EF;color:#1C2330;font-size:13px;padding:9px 10px}
+  .paper .tot{display:flex;justify-content:space-between;align-items:flex-end;margin-top:14px;gap:14px}
+  .paper .tot b{font-size:24px;font-weight:600}
+  .paper .code{font-family:Consolas,monospace;font-size:12.5px;color:#1C2330}
+  .paper .foot{margin-top:16px;padding-top:12px;border-top:1px dashed #C9CFDA;color:#5B6475;font-size:12px;display:grid;gap:4px}
+  .sesslist{display:grid;gap:8px;max-height:220px;overflow:auto}
+  .sess-i{display:flex;align-items:center;gap:10px;font-size:13px;border:1px solid var(--line);border-radius:9px;padding:8px 10px;cursor:pointer}
+  .sess-i span{flex:1}  .size{color:var(--muted);font-size:12.5px}
+
+  /* Projects */
+  .pgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+  .proj h3{margin:0;font-size:16px;font-weight:650}
+  .proj .cl{color:var(--muted);font-size:13px;margin-top:3px}
+  .kv{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:18px}
+  .kv .v{font-size:24px;font-weight:300;margin-top:4px}
+  .proj .rate{width:120px}
+  .newp{display:none;grid-template-columns:1.4fr 1.2fr .7fr auto;gap:10px;align-items:center;margin-bottom:18px}
+  .newp.on{display:grid}
+
+  /* Settings */
+  .set{display:grid;gap:0}
+  .srow{display:grid;grid-template-columns:260px 1fr auto;gap:18px;align-items:center;padding:18px 4px;border-bottom:1px solid var(--line)}
+  .srow:last-child{border-bottom:0}
+  .srow .t{font-weight:600}
+  .srow .unit{color:var(--muted);font-size:13px}
+  .srow .f{display:flex;align-items:center;gap:10px;max-width:340px}
+  .srow .f .field{width:110px}
+
+  /* Modal & toast */
+  .modal{position:fixed;inset:0;background:rgba(3,5,8,.6);display:none;place-items:center;z-index:10}
+  .modal.on{display:grid}
+  .dlg{width:460px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:22px;display:grid;gap:14px;box-shadow:0 20px 60px rgba(0,0,0,.5)}
+  .dlg h3{margin:0;font-size:17px}
+  .dlg .actions{display:flex;justify-content:flex-end;gap:10px}
+  .toast{position:fixed;left:50%;bottom:26px;transform:translate(-50%,20px);background:#FFFFFF;color:#000000;padding:11px 18px;border-radius:10px;font-weight:600;opacity:0;transition:.25s;pointer-events:none;z-index:20}
+  .toast.on{opacity:1;transform:translate(-50%,0)}
+</style>
+</head>
+<body>
+<div class="app">
+
+  <aside>
+    <div class="brand"><img src="logo-mee-branca.png" alt="mee" style="height:26px;width:auto;display:block"></div>
+    <nav class="nav" id="nav">
+      <button data-go="inicio" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg>Início</button>
+      <button data-go="programas"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg>Programas</button>
+      <button data-go="historico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Histórico</button>
+      <button data-go="relatorios"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 3h9l4 4v14H6z"/><path d="M9 13h6M9 17h6M9 9h2"/></svg>Relatórios</button>
+      <button data-go="projetos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 7h18v12H3zM8 7V4h8v3"/></svg>Projetos</button>
+      <button data-go="ajustes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg>Ajustes</button>
+    </nav>
+    <div class="side-foot num" id="sideFoot">Histórico: 7 dias</div>
+  </aside>
+
+  <main>
+    <div class="top">
+      <h1 id="title">Início</h1>
+      <div class="trayWrap"><button class="tray" id="trayBtn" title="Bandeja">
+        <span class="ic"><span class="dot" id="trayDot"></span></span>
+        <span id="trayTxt">Contando · Archicad</span>
+      </button>
+      <div class="tpanel" id="tpanel">
+        <div class="label">Sessão atual</div>
+        <div class="tp-timer num" id="tpTimer">01:42:18</div>
+        <div class="sub-s" style="margin-bottom:14px">Archicad 28 · Residência Vila Lima</div>
+        <button class="btn ghost sm" id="tpToggle" style="width:100%">Simular inatividade</button>
+      </div>
+      </div>
+    </div>
+
+    <!-- INÍCIO -->
+    <section class="screen on" id="s-inicio">
+      <div class="grid2">
+        <div class="card live" id="live">
+          <div class="spread">
+            <span class="label">Sessão atual</span>
+            <span class="pill ok" id="livePill">● Contando</span>
+          </div>
+          <div class="timer num" id="timer">01:42:18</div>
+          <div class="sub"><b>Archicad 28</b> &nbsp;·&nbsp; Residência Vila Lima</div>
+          <div class="row" style="margin-top:22px">
+            <button class="btn ghost sm" id="toggleLive">Simular inatividade</button>
+          </div>
+        </div>
+
+        <div class="stack">
+          <div class="card"><div class="label">Hoje</div><div class="stat num" id="stHoje">05:43:18</div></div>
+          <div class="card"><div class="label">Semana</div><div class="stat num">21:40:12</div></div>
+          <div class="card"><div class="label">Mês</div><div class="stat num">74:05:40</div></div>
+        </div>
+      </div>
+
+      <div class="grid2" style="margin-top:18px">
+        <div class="card">
+          <div class="spread"><span class="label">Por programa · semana</span></div>
+          <div class="bars" id="barsProg"></div>
+        </div>
+        <div class="card">
+          <div class="spread"><span class="label">Por projeto · semana</span></div>
+          <div class="bars" id="barsProj"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- PROGRAMAS -->
+    <section class="screen" id="s-programas">
+      <div class="spread">
+        <input class="field search" id="q" placeholder="Buscar programa">
+        <div class="row"><button class="btn ghost sm" id="btnScan">Varrer programas</button><button class="btn ghost sm" id="btnExe">Adicionar executável</button><span class="pill acc num" id="selCount">4 contabilizados</span></div>
+      </div>
+      <div class="group-t">Contabilizados</div>
+      <div class="plist" id="plistSel"></div>
+      <div class="group-t">Detectados</div>
+      <div class="plist" id="plistAll"></div>
+    </section>
+
+    <!-- HISTÓRICO -->
+    <section class="screen" id="s-historico">
+      <div class="hist-head">
+        <div class="row"><span class="pill mute">Sessões dos últimos 7 dias</span></div>
+        <div class="row">
+          <button class="btn ghost sm" id="btnAll">Selecionar todas</button>
+          <button class="btn sm" id="btnBulk" disabled>Salvar selecionadas (0)</button>
+        </div>
+      </div>
+      <div class="card flush">
+        <table>
+          <thead><tr>
+            <th style="width:40px"></th><th>Programa</th><th>Projeto</th><th class="nw">Início → fim</th>
+            <th>Contabilizado</th><th>Pausas</th><th>Prazo</th><th style="width:150px"></th>
+          </tr></thead>
+          <tbody id="hist"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- RELATÓRIOS -->
+    <section class="screen" id="s-relatorios">
+      <div class="grid2" style="grid-template-columns:300px 1fr">
+        <div class="card form-l">
+          <div>
+            <div class="label" style="margin-bottom:8px">Período</div>
+            <select class="field" id="rPeriodo">
+              <option>Esta semana</option><option>Hoje</option><option>Este mês</option><option>Personalizado</option>
+            </select>
+          </div>
+          <div>
+            <div class="label" style="margin-bottom:8px">Projeto / cliente</div>
+            <select class="field" id="rProj">
+              <option>Residência Vila Lima</option><option>Galpão Ibiúna</option><option>Clínica Odonto Vita</option><option>Apartamentos Jardins</option><option>Todos</option>
+            </select>
+          </div>
+          <div>
+            <div class="label" style="margin-bottom:8px">Programas</div>
+            <div class="chips" id="rChips"></div>
+          </div>
+          <div>
+            <div class="label" style="margin-bottom:8px">Sessões do período</div>
+            <div class="sesslist" id="rSess"></div>
+            <button class="btn ghost" style="width:100%;margin-top:10px" id="btnRSave" disabled>Salvar sessões selecionadas (0)</button>
+          </div>          <div class="spread" style="margin-top:4px">
+            <span class="size num" id="rSize">PDF ≈ 190 KB · CSV ≈ 8 KB</span>
+          </div>
+          <div class="row">
+            <button class="btn" style="flex:1" id="btnPdf">Salvar PDF</button>
+            <button class="btn ghost" style="flex:1" id="btnCsv">Salvar log (CSV)</button>
+          </div>
+        </div>
+
+        <div class="paper" id="paper">
+          <h2>Comprovação de horas trabalhadas</h2>
+          <div class="meta2">Residência Vila Lima · Cliente: Marcos Lima · Período: 16/12 a 22/12/2026</div>
+          <table>
+            <thead><tr><th>Data</th><th>Programa</th><th>Início → fim</th><th>Tempo</th><th>Origem</th></tr></thead>
+            <tbody id="rRows"></tbody>
+          </table>
+          <div class="tot">
+            <div>
+              <div style="font-size:12px;color:#5B6475">Total contabilizado</div>
+              <b class="num">21:40:12</b>
+            </div>
+            <div style="text-align:right">
+              <div style="font-size:12px;color:#5B6475">Valor (R$ 140,00/h)</div>
+              <b class="num">R$ 3.033,60</b>
+            </div>
+          </div>
+          <div class="foot">
+            <div>Registro automático: 6 sessões · Ajustes manuais: 0</div>
+            <div class="code">Código de verificação: 7F3A-91C2-B05E-44D8</div>
+            <div class="code">SHA-256 do log: 9c1e4f…b07a2d</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- PROJETOS -->
+    <section class="screen" id="s-projetos">
+      <div class="spread" style="margin-bottom:16px">
+        <span class="pill mute num" id="pCount">4 projetos</span>
+        <button class="btn sm" id="btnNewP">Novo projeto</button>
+      </div>
+      <div class="card newp" id="newp" style="grid-column:1/-1;margin-bottom:18px">
+        <input class="field" id="npName" placeholder="Nome do projeto">
+        <input class="field" id="npCli" placeholder="Cliente">
+        <input class="field" id="npRate" placeholder="R$/h" type="number">
+        <div class="row"><button class="btn sm" id="npSave">Adicionar</button></div>
+      </div>
+      <div class="pgrid" id="pgrid"></div>
+    </section>
+
+    <!-- AJUSTES -->
+    <section class="screen" id="s-ajustes">
+      <div class="card" style="max-width:920px">
+        <div class="set">
+          <div class="srow">
+            <div class="t">Pausar após inatividade</div>
+            <div class="f"><input class="field num" type="number" value="5" id="inat"><span class="unit">min</span></div>
+            <button class="btn sm ghost" data-save="Inatividade salva">Salvar</button>
+          </div>
+          <div class="srow">
+            <div class="t">Iniciar com o Windows</div>
+            <div class="f"><label class="sw"><input type="checkbox" id="startupTgl"><span></span></label></div>
+            <span></span>
+          </div>
+          <div class="srow">
+            <div class="t">Prazo do histórico</div>
+            <div class="f"><input class="field num" type="number" value="7" id="prazo"><span class="unit">dias</span></div>
+            <button class="btn sm ghost" data-save="Prazo salvo">Salvar</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- Modal salvar -->
+<div class="modal" id="modal">
+  <div class="dlg">
+    <h3 id="mTitle">Salvar log</h3>
+    <div><div class="label" style="margin-bottom:6px">Pasta</div><input class="field" id="mPath" value="D:\Relatorios\2026-12"></div>
+    <div><div class="label" style="margin-bottom:6px">Arquivo</div><input class="field" id="mFile" value="log_archicad_2026-12-22_0804.csv"></div>
+    <div class="actions">
+      <button class="btn ghost" id="mCancel">Cancelar</button>
+      <button class="btn" id="mOk">Salvar</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="modalExe">
+  <div class="dlg">
+    <h3>Adicionar executável</h3>
+    <div><div class="label" style="margin-bottom:6px">Nome</div><input class="field" id="xName" placeholder="Ex.: Rhino 8"></div>
+    <div><div class="label" style="margin-bottom:6px">Arquivo .exe</div><input class="field" id="xPath" placeholder="C:\Program Files\...\programa.exe"></div>
+    <div class="actions"><button class="btn ghost" id="xCancel">Cancelar</button><button class="btn" id="xOk">Adicionar</button></div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+/* ---------- dados simulados ---------- */
+const COR = {archicad:'#00BFFF', sketchup:'#FFFFFF', autocad:'#BFBFBF', photoshop:'rgba(255,255,255,.55)', revit:'#BFBFBF', lumion:'#BFBFBF', blender:'#BFBFBF', excel:'#BFBFBF', chrome:'#BFBFBF'};
+let PROGS = [
+  {id:'archicad',  n:'Archicad 28',       v:'28.0',  sel:true},
+  {id:'sketchup',  n:'SketchUp Pro 2025', v:'25.1',  sel:true},
+  {id:'autocad',   n:'AutoCAD 2026',      v:'2026',  sel:true},
+  {id:'photoshop', n:'Photoshop 2025',    v:'26.4',  sel:true},
+  {id:'revit',     n:'Revit 2026',        v:'2026',  sel:false},
+  {id:'lumion',    n:'Lumion 2025',       v:'2025',  sel:false},
+  {id:'blender',   n:'Blender',           v:'4.3',   sel:false},
+  {id:'excel',     n:'Excel',             v:'365',   sel:false},
+  {id:'chrome',    n:'Google Chrome',     v:'131',   sel:false},
+  {id:'rhino',     n:'Rhino 8',           v:'8.0',   sel:false, found:false}
+];
+let PROJ = [
+  {id:1, n:'Residência Vila Lima',  cli:'Marcos Lima',            rate:140, h:74.1},
+  {id:2, n:'Galpão Ibiúna',         cli:'Construtora Aço Norte',  rate:165, h:38.5},
+  {id:3, n:'Clínica Odonto Vita',   cli:'Dra. Helena Prado',      rate:120, h:22.0},
+  {id:4, n:'Apartamentos Jardins',  cli:'Incorporadora Vértice',  rate:0,   h:9.3}
+];
+// age = dias desde a sessão (hoje = 0). expira em = prazo - age. saved = fora do prazo.
+let SESS = [
+  {id:'s1', age:0, day:'Hoje · seg 22/12',  prog:'archicad',  proj:'Residência Vila Lima', ini:'08:04', fim:'09:31', t:'01:21:40', pausas:'1 · 6 min', saved:false},
+  {id:'s2', age:0, day:'Hoje · seg 22/12',  prog:'sketchup',  proj:'Galpão Ibiúna',        ini:'09:40', fim:'11:52', t:'01:58:12', pausas:'2 · 14 min', saved:false, pausadaInat:true},
+  {id:'s3', age:0, day:'Hoje · seg 22/12',  prog:'photoshop', proj:'Clínica Odonto Vita',  ini:'13:10', fim:'13:52', t:'00:41:03', pausas:'0', saved:false},
+  {id:'s4', age:1, day:'Ontem · dom 21/12', prog:'archicad',  proj:'Residência Vila Lima', ini:'08:30', fim:'12:10', t:'03:31:20', pausas:'3 · 22 min', saved:false},
+  {id:'s5', age:1, day:'Ontem · dom 21/12', prog:'autocad',   proj:'Apartamentos Jardins', ini:'14:00', fim:'17:45', t:'03:12:55', pausas:'1 · 5 min', saved:false},
+  {id:'s6', age:3, day:'Qui 19/12',         prog:'sketchup',  proj:'Galpão Ibiúna',        ini:'10:15', fim:'12:20', t:'02:05:00', pausas:'0', saved:true},
+  {id:'s7', age:4, day:'Qua 18/12',         prog:'archicad',  proj:'Residência Vila Lima', ini:'08:50', fim:'12:52', t:'04:02:44', pausas:'4 · 31 min', saved:false},
+  {id:'s8', age:5, day:'Ter 17/12',         prog:'photoshop', proj:'Clínica Odonto Vita',  ini:'15:20', fim:'16:30', t:'01:10:00', pausas:'1 · 4 min', saved:false},
+  {id:'s9', age:6, day:'Seg 16/12',         prog:'autocad',   proj:'Apartamentos Jardins', ini:'09:05', fim:'09:563'.slice(0,5), t:'00:58:30', pausas:'0', saved:false}
+];
+SESS[8].fim = '09:58';
+let PRAZO = 7, selected = new Set(), live = {run:true, secs:6138};
+const ICONE = {archicad:"icones/archicad.svg", sketchup:"icones/sketchup.svg", autocad:"icones/autocad.svg", revit:"icones/autodeskrevit.svg", photoshop:"icones/photoshop.svg"};
+const PN = id => (PROGS.find(p=>p.id===id)||{}).n || id;
+const PNAME = {archicad:'Archicad', sketchup:'SketchUp', autocad:'AutoCAD', photoshop:'Photoshop', revit:'Revit', lumion:'Lumion', blender:'Blender', excel:'Excel', chrome:'Chrome'};
+
+/* ---------- utilidades ---------- */
+const $ = s => document.querySelector(s);
+const pad = n => String(n).padStart(2,'0');
+const hms = s => pad(Math.floor(s/3600))+':'+pad(Math.floor(s%3600/60))+':'+pad(s%60);
+const toast = m => { const t=$('#toast'); t.textContent=m; t.classList.add('on'); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove('on'),2200); };
+const expira = s => { const d = PRAZO - s.age; return d<=0 ? '<span class="pill bad">expira hoje</span>' : (d<=2 ? `<span class="pill warn">expira em ${d} ${d===1?'dia':'dias'}</span>` : `<span class="pill mute">expira em ${d} dias</span>`); };
+const dot = id => ICONE[id] ? `<img src="${ICONE[id]}" alt="" style="width:16px;height:16px;${id==="photoshop"?"":"filter:brightness(0) invert(1)"}">` : `<i style="background:${COR[id]||'#888'}"></i>`;
+
+/* ---------- navegação ---------- */
+const TITULOS = {inicio:'Início', programas:'Programas', historico:'Histórico', relatorios:'Relatórios', projetos:'Projetos', ajustes:'Ajustes'};
+function go(name){
+  document.querySelectorAll('.screen').forEach(s=>s.classList.toggle('on', s.id==='s-'+name));
+  document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on', b.dataset.go===name));
+  $('#title').textContent = TITULOS[name];
+  history.replaceState(null,'','#'+name);
+}
+document.querySelectorAll('#nav button').forEach(b=>b.onclick=()=>go(b.dataset.go));
+$('#trayBtn').onclick = (e) => { e.stopPropagation(); $('#tpanel').classList.toggle('on'); };
+document.addEventListener('click', e => { if(!e.target.closest('.trayWrap')) $('#tpanel').classList.remove('on'); });
+$('#tpToggle').onclick = toggleLive;
+
+/* ---------- início ---------- */
+function barRows(items, max){
+  return items.map(i=>`<div class="bar"><span class="ptag">${i.dot}${i.name}</span><div class="track"><div class="fill" style="width:${Math.round(i.v/max*100)}%;background:${i.c}"></div></div><span class="v num">${i.label}</span></div>`).join('');
+}
+function renderDash(){
+  const progs=[
+    {name:'Archicad', c:COR.archicad, v:9.8, label:'09:48'},
+    {name:'SketchUp', c:COR.sketchup, v:5.2, label:'05:12'},
+    {name:'AutoCAD', c:COR.autocad, v:3.2, label:'03:12'},
+    {name:'Photoshop', c:COR.photoshop, v:1.7, label:'01:42'}
+  ].map(i=>({...i, dot:`<i style="width:9px;height:9px;border-radius:3px;background:${i.c}"></i>`}));
+  $('#barsProg').innerHTML = barRows(progs, 10);
+  const projs=[
+    {name:'Residência Vila Lima', c:'#00BFFF', v:10.1, label:'10:06'},
+    {name:'Galpão Ibiúna', c:'#FFFFFF', v:6.4, label:'06:24'},
+    {name:'Clínica Odonto Vita', c:'rgba(255,255,255,.55)', v:2.1, label:'02:06'},
+    {name:'Apartamentos Jardins', c:'#BFBFBF', v:1.2, label:'01:12'}
+  ].map(i=>({...i, dot:`<i style="width:9px;height:9px;border-radius:3px;background:${i.c}"></i>`}));
+  $('#barsProj').innerHTML = barRows(projs, 10);
+}
+function tick(){ if(REAL){ return; }
+  if(live.run){ live.secs++; }
+  $('#timer').textContent = hms(live.secs);
+  $('#tpTimer').textContent = hms(live.secs);
+  renderState();
+}
+function renderState(){ if(REAL){ return; }
+  const on = live.run;
+  $('#live').classList.toggle('paused', !on);
+  $('#livePill').className = 'pill ' + (on?'ok':'warn');
+  $('#livePill').textContent = on ? '● Contando' : '❚❚ Pausado por inatividade';
+  $('#toggleLive').textContent = on ? 'Simular inatividade' : 'Retomar atividade';
+  $('#trayDot').parentElement.parentElement;
+  $('#trayBtn').classList.toggle('paused', !on);
+  $('#tpToggle').textContent = on ? 'Simular inatividade' : 'Retomar atividade';
+  $('#trayTxt').textContent = on ? 'Contando · Archicad' : 'Pausado por inatividade';
+}
+function toggleLive(){ live.run=!live.run; renderState(); toast(live.run?'Contagem retomada':'Contagem pausada'); }
+$('#toggleLive').onclick = toggleLive;
+
+/* ---------- programas ---------- */
+function renderProgs(){
+  const q = $('#q').value.trim().toLowerCase();
+  const list = PROGS.filter(p=>p.found!==false && p.n.toLowerCase().includes(q));
+  const card = p => `<div class="prog ${p.sel?'sel':''}">
+      <div class="ico" style="background:${ICONE[p.id]?"#1A1A1A":COR[p.id]};border:1px solid rgba(191,191,191,.18)">${ICONE[p.id]?`<img src="${ICONE[p.id]}" alt="" style="width:22px;height:22px;${p.id==="photoshop"?"":"filter:brightness(0) invert(1)"}">`:p.n[0]}</div>
+      <div class="meta"><b>${p.n}</b><span>${p.manual?"Adicionado manualmente":"versão "+p.v}</span></div>
+      <label class="sw"><input type="checkbox" data-prog="${p.id}" ${p.sel?'checked':''}><span></span></label>
+    </div>`;
+  $('#plistSel').innerHTML = list.filter(p=>p.sel).map(card).join('') || '<div class="sub-s">Nenhum programa</div>';
+  $('#plistAll').innerHTML = list.filter(p=>!p.sel).map(card).join('');
+  $('#selCount').textContent = PROGS.filter(p=>p.sel).length + ' contabilizados';
+  document.querySelectorAll('[data-prog]').forEach(i=>i.onchange=()=>{
+    const p = PROGS.find(x=>x.id===i.dataset.prog); p.sel=i.checked; bridge({cmd:'selecionar', exe:p.id, on:i.checked}); renderProgs(); renderChips();
+  });
+}
+$('#q').oninput = renderProgs;
+
+/* ---------- varredura e executável manual ---------- */
+COR.rhino = '#BFBFBF';
+$('#btnScan').onclick = () => {
+  const b = $('#btnScan'); b.textContent = 'Varrendo…'; b.disabled = true;
+  setTimeout(() => {
+    PROGS.find(p=>p.id==='rhino').found = true;
+    b.textContent = 'Varrer programas'; b.disabled = false;
+    renderProgs(); renderChips();
+    toast('Varredura concluída: 1 programa novo detectado');
+  }, 900);
+};
+$('#btnExe').onclick = () => $('#modalExe').classList.add('on');
+$('#xCancel').onclick = () => $('#modalExe').classList.remove('on');
+$('#xOk').onclick = () => {
+  const path = $('#xPath').value.trim();
+  const name = $('#xName').value.trim() || (path.split(/[\\/]/).pop() || 'Programa').replace(/\.exe$/i,'');
+  if(!path){ toast('Informe o caminho do executável'); return; }
+  const id = 'man' + Date.now(); COR[id] = '#BFBFBF';
+  PROGS.push({id, n:name, v:'manual', sel:false, manual:true});
+  $('#xName').value = $('#xPath').value = '';
+  $('#modalExe').classList.remove('on');
+  renderProgs(); renderChips(); toast('Executável adicionado');
+};
+
+/* ---------- histórico ---------- */
+function renderHist(){
+  let html='', last='';
+  SESS.forEach(s=>{
+    if(s.day!==last){ html+=`<tr><td colspan="8" class="day">${s.day}</td></tr>`; last=s.day; }
+    const on = selected.has(s.id);
+    const prazoCell = s.saved ? '<span class="pill ok">Salva · sem prazo</span>' : expira(s);
+    const action = s.saved
+      ? '<button class="btn ghost sm" data-del="'+s.id+'">Apagar</button>'
+      : '<button class="btn sm" data-one="'+s.id+'">Salvar log</button>';
+    html += `<tr class="sess ${s.saved?'saved':''}">
+      <td>${s.saved?'':`<input type="checkbox" class="cb" data-sel="${s.id}" ${on?'checked':''}>`}</td>
+      <td><span class="ptag">${dot(s.prog)}<b style="font-weight:600">${s.pn||PNAME[s.prog]}</b></span></td>
+      <td>${s.proj}</td>
+      <td class="tc nw">${s.ini} → ${s.fim}</td>
+      <td class="tc"><b style="font-weight:600">${s.t}</b></td>
+      <td class="tc sub-s">${s.pausadaInat?'<span class="pill warn">Inatividade · 14 min</span>':s.pausas}</td>
+      <td>${prazoCell}</td>
+      <td style="text-align:right">${action}</td></tr>`;
+  });
+  $('#hist').innerHTML = html;
+  const n = selected.size;
+  $('#btnBulk').textContent = 'Salvar selecionadas ('+n+')';
+  $('#btnBulk').disabled = n===0;
+  document.querySelectorAll('[data-sel]').forEach(c=>c.onchange=()=>{ c.checked?selected.add(c.dataset.sel):selected.delete(c.dataset.sel); renderHist(); });
+  document.querySelectorAll('[data-one]').forEach(b=>b.onclick=()=>openSave([b.dataset.one]));
+  document.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{ if(REAL) bridge({cmd:'apagarSessao', id:b.dataset.del}); SESS=SESS.filter(s=>s.id!==b.dataset.del); renderHist(); toast('Sessão apagada'); });
+}
+let pendingSave = [];
+function openSave(ids){
+  pendingSave = ids;
+  $('#mTitle').textContent = ids.length>1 ? `Salvar ${ids.length} logs` : 'Salvar log';
+  $('#modal').classList.add('on');
+}
+$('#mCancel').onclick = () => $('#modal').classList.remove('on');
+$('#mOk').onclick = () => {
+  if(REAL) bridge({cmd:'salvarSessoes', ids:pendingSave}); pendingSave.forEach(id=>{ const s=SESS.find(x=>x.id===id); if(s) s.saved=true; selected.delete(id); });
+  $('#modal').classList.remove('on');
+  renderHist(); renderRSess(); toast(pendingSave.length>1 ? pendingSave.length+' logs salvos' : 'Log salvo · sem prazo');
+};
+$('#btnBulk').onclick = () => openSave([...selected]);
+$('#btnAll').onclick = () => {
+  const open = SESS.filter(s=>!s.saved).map(s=>s.id);
+  const all = open.every(id=>selected.has(id));
+  selected = all ? new Set() : new Set(open);
+  renderHist();
+};
+
+/* ---------- relatórios ---------- */
+function renderChips(){
+  $('#rChips').innerHTML = PROGS.filter(p=>p.sel).map(p=>`<button class="chip on" data-rp="${p.id}"><i style="background:${COR[p.id]}"></i>${PNAME[p.id]}</button>`).join('');
+  document.querySelectorAll('[data-rp]').forEach(b=>b.onclick=()=>{ b.classList.toggle('on'); updRep(); });
+  updRep();
+}
+let rSel = new Set();
+function renderRSess(){
+  const ativos = [...document.querySelectorAll('[data-rp].on')].map(b=>b.dataset.rp);
+  const list = SESS.filter(s=>ativos.includes(s.prog) && !s.saved);
+  rSel = new Set([...rSel].filter(id=>list.some(s=>s.id===id)));
+  $('#rSess').innerHTML = list.map(s=>`<label class="sess-i"><input type="checkbox" class="cb" data-rs="${s.id}" ${rSel.has(s.id)?'checked':''}><span>${PNAME[s.prog]} · ${s.day.split(' · ')[0]} ${s.ini} → ${s.fim}</span><span class="num sub-s">${s.t}</span></label>`).join('') || '<div class="sub-s">Nenhuma sessão nova neste período</div>';
+  document.querySelectorAll('[data-rs]').forEach(c=>c.onchange=()=>{ c.checked?rSel.add(c.dataset.rs):rSel.delete(c.dataset.rs); renderRSess(); });
+  const b = $('#btnRSave'); b.textContent = 'Salvar sessões selecionadas ('+rSel.size+')'; b.disabled = rSel.size===0;
+  b.onclick = () => openSave([...rSel]);
+}function updRep(){
+  const ativos = [...document.querySelectorAll('[data-rp].on')].map(b=>b.dataset.rp);
+  const rows = SESS.filter(s=>ativos.includes(s.prog) && s.age<=6).slice(0,7);
+  $('#rRows').innerHTML = rows.map(s=>`<tr><td>${s.day.split(' · ')[1]||s.day}</td><td>${PNAME[s.prog]}</td><td class="num nw">${s.ini} → ${s.fim}</td><td class="num">${s.t}</td><td>${s.pausadaInat?'Automático · pausa 14 min':'Automático'}</td></tr>`).join('') || '<tr><td colspan="5" style="color:#5B6475">Nenhum programa marcado</td></tr>';
+  const n = rows.length;
+  renderRSess();
+  $('#rSize').textContent = `PDF ≈ ${(60 + n*22)} KB · CSV ≈ ${(1 + n*0.9).toFixed(1).replace('.',',')} KB`;
+}
+$('#btnPdf').onclick = () => toast('Simulação: PDF seria salvo onde você escolher');
+$('#btnCsv').onclick = () => { if(REAL){ bridge({cmd:'exportarCsv', ids:[...rSel]}); toast('Escolha onde salvar o CSV'); } else toast('Simulação: CSV seria salvo onde você escolher'); };
+
+/* ---------- projetos ---------- */
+function renderProj(){
+  const total = PROJ.reduce((a,p)=>a+p.h,0);
+  $('#pCount').textContent = PROJ.length+' projetos';
+  $('#pgrid').innerHTML = PROJ.map(p=>{
+    const val = p.rate ? (p.h*p.rate) : null;
+    const fmtBR = x => 'R$ '+x.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
+    return `<div class="card proj">
+      <div class="spread"><div><h3>${p.n}</h3><div class="cl">${p.cli}</div></div>
+        <div class="row"><span class="label">R$/h</span><input class="field rate num" type="number" value="${p.rate||''}" data-rate="${p.id}" placeholder="—"></div></div>
+      <div class="kv">
+        <div><div class="label">Horas acumuladas</div><div class="v num">${p.h.toFixed(1).replace('.',',')} h</div></div>
+        <div><div class="label">Valor acumulado</div><div class="v num">${val?fmtBR(val):'—'}</div></div>
+      </div></div>`;
+  }).join('');
+  document.querySelectorAll('[data-rate]').forEach(i=>i.onchange=()=>{ const p=PROJ.find(x=>x.id==i.dataset.rate); p.rate=+i.value||0; renderProj(); toast('Tarifa atualizada'); });
+}
+$('#btnNewP').onclick = () => $('#newp').classList.toggle('on');
+$('#npSave').onclick = () => {
+  const n=$('#npName').value.trim(); if(!n) return;
+  PROJ.push({id:Date.now(), n, cli:$('#npCli').value.trim()||'—', rate:+$('#npRate').value||0, h:0});
+  $('#npName').value=$('#npCli').value=$('#npRate').value='';
+  $('#newp').classList.remove('on'); renderProj(); toast('Projeto adicionado');
+};
+
+/* ---------- ajustes ---------- */
+document.querySelectorAll('[data-save]').forEach(b=>b.onclick=()=>{
+  if(b.closest('.srow').querySelector('#prazo')) { PRAZO = +$('#prazo').value||7; $('#sideFoot').textContent='Histórico: '+PRAZO+' dias'; bridge({cmd:'prazo', valor:PRAZO}); renderHist(); } else { bridge({cmd:'minutosInatividade', valor:+$('#inat').value||5}); }
+  toast(b.dataset.save);
+});
+
+/* ---------- iniciar com o Windows ---------- */
+const tglStartup = document.getElementById('startupTgl');
+let iniciarSalvo = null; try{ iniciarSalvo = localStorage.getItem('iniciarWindows'); }catch(e){}
+tglStartup.checked = iniciarSalvo === null ? true : iniciarSalvo === '1';
+tglStartup.onchange = () => { try{ localStorage.setItem('iniciarWindows', tglStartup.checked ? '1' : '0'); }catch(e){} toast(tglStartup.checked ? 'Abre com o Windows' : 'Não abre com o Windows'); };
+
+/* ---------- ponte com o programa (WebView2) ---------- */
+const REAL = !!(window.chrome && window.chrome.webview);
+function bridge(o){ if(REAL) window.chrome.webview.postMessage(JSON.stringify(o)); }
+function meeLive(e){
+  if(!REAL) return;
+  live.secs = e.segundos; live.run = e.contando || !e.ativo;
+  const nome = e.programa ? e.programa : 'Nenhum programa em uso';
+  document.querySelector('#live .sub').innerHTML = '<b>'+nome+'</b>' + (e.ativo ? ' &nbsp;·&nbsp; em primeiro plano' : ' &nbsp;·&nbsp; aguardando');
+  $('#timer').textContent = hms(live.secs);
+  $('#livePill').className = 'pill ' + (e.contando ? 'ok' : 'warn');
+  $('#livePill').textContent = e.contando ? '● Contando' : (e.ativo ? '❚❚ Pausado por inatividade' : '○ Sem programa selecionado');
+  $('#trayTxt').textContent = e.contando ? 'Contando · ' + e.programa : (e.ativo ? 'Pausado por inatividade' : 'Sem programa selecionado');
+}
+function meeSessoes(lista, prazo){
+  if(!REAL) return;
+  PRAZO = prazo;
+  SESS = lista.map(s => ({ id:s.id, age: Math.floor(s.idade), day: s.dia, prog: s.programa, pn: s.programa, proj: '—', ini: s.inicio, fim: s.fim, t: hms(s.segundos), pausas: String(s.pausas), saved: s.salva }));
+  renderHist();
+}
+function meeConfig(c){
+  if(!REAL) return;
+  PROGS.forEach(p => p.sel = c.selecionados.includes(p.id));
+  $('#inat').value = c.minutosInatividade; $('#prazo').value = c.prazoDias; PRAZO = c.prazoDias;
+  $('#sideFoot').textContent = 'Histórico: ' + c.prazoDias + ' dias';
+  renderProgs(); renderChips();
+}
+function meeAbertos(nomes){
+  if(!REAL) return;
+  const sel = new Set(PROGS.filter(p=>p.sel).map(p=>p.id));
+  PROGS = nomes.map(n => ({ id:n, n:n, v:'em execução', sel: sel.has(n) }));
+  renderProgs(); renderChips();
+}
+if(REAL){ bridge({cmd:"pronto"}); setInterval(()=>bridge({cmd:'listarAbertos'}), 15000); }
+
+/* ---------- inicialização ---------- */
+renderDash(); renderProgs(); renderChips(); renderHist(); renderProj(); renderState();
+setInterval(tick, 1000);
+const start = (location.hash||'#inicio').slice(1);
+go(TITULOS[start] ? start : 'inicio');
+</script>
+</body>
+</html>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
