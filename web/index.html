@@ -356,6 +356,11 @@
             <span></span>
           </div>
           <div class="srow">
+            <div class="t">Atualizações</div>
+            <div class="f"><span class="unit" id="updStatus">Versão 1.0.0</span></div>
+            <button class="btn sm ghost" id="updBtn">Verificar</button>
+          </div>
+          <div class="srow">
             <div class="t">Prazo do histórico</div>
             <div class="f"><input class="field num" type="number" value="7" id="prazo"><span class="unit">dias</span></div>
             <button class="btn sm ghost" data-save="Prazo salvo">Salvar</button>
@@ -676,6 +681,23 @@ function meeAbertos(nomes){
 }
 if(REAL){ bridge({cmd:"pronto"}); setInterval(()=>bridge({cmd:'listarAbertos'}), 15000); }
 
+/* ---------- atualizações ---------- */
+let updUrl = null;
+function meeAtualizacao(e){
+  const st = document.getElementById('updStatus'), bt = document.getElementById('updBtn');
+  if(e.erro){ st.textContent = 'Não foi possível verificar'; return; }
+  if(e.erroInstalar){ st.textContent = 'Falha ao instalar'; bt.disabled = false; return; }
+  if(e.instalando){ st.textContent = 'Instalando…'; bt.disabled = true; return; }
+  if(e.nova){ st.textContent = 'Versão ' + e.versao + ' disponível'; updUrl = e.url; bt.textContent = 'Instalar'; bt.disabled = false; bt.onclick = () => bridge({cmd:'instalarAtualizacao', url: updUrl}); }
+  else { st.textContent = 'Você está na versão mais recente'; bt.textContent = 'Verificar'; bt.disabled = false; bt.onclick = verificarAtualizacao; }
+}
+function verificarAtualizacao(){
+  if(!REAL){ toast('Disponível no programa instalado'); return; }
+  document.getElementById('updStatus').textContent = 'Verificando…';
+  bridge({cmd:'verificarAtualizacao'});
+}
+document.getElementById('updBtn').onclick = verificarAtualizacao;
+
 /* ---------- inicialização ---------- */
 renderDash(); renderProgs(); renderChips(); renderHist(); renderProj(); renderState();
 setInterval(tick, 1000);
@@ -684,6 +706,7 @@ go(TITULOS[start] ? start : 'inicio');
 </script>
 </body>
 </html>
+
 
 
 

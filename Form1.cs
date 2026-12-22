@@ -94,6 +94,12 @@ public class Form1 : Form
         var r = doc.RootElement;
         switch (r.GetProperty("cmd").GetString())
         {
+            case "verificarAtualizacao":
+                _ = VerificarAtualizacao();
+                break;
+            case "instalarAtualizacao":
+                _ = InstalarAtualizacao(r.GetProperty("url").GetString()!);
+                break;
             case "pronto":
                 pronto = true; EnviarTudo();
                 break;
@@ -135,7 +141,36 @@ public class Form1 : Form
         }
     }
 
+    async Task VerificarAtualizacao()
+    {
+        try
+        {
+            var info = await Atualizador.Verificar();
+            Js("meeAtualizacao(" + JsonSerializer.Serialize(new { nova = info.Nova, versao = info.Versao, url = info.Url }) + ")");
+        }
+        catch (Exception)
+        {
+            Js("meeAtualizacao({erro:true})");
+        }
+    }
+
+    async Task InstalarAtualizacao(string url)
+    {
+        try
+        {
+            Js("meeAtualizacao({instalando:true})");
+            await Atualizador.Instalar(url);
+            bandeja.Visible = false;
+            Application.Exit();
+        }
+        catch (Exception)
+        {
+            Js("meeAtualizacao({erroInstalar:true})");
+        }
+    }
+
     void MostrarJanela() { Show(); WindowState = FormWindowState.Normal; Activate(); }
 }
+
 
 
