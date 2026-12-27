@@ -6,7 +6,7 @@
     <UseWindowsForms>true</UseWindowsForms>
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>meeTimeTracker</AssemblyName>
-    <Version>1.0.4</Version>
+    <Version>1.0.5</Version>
     <RootNamespace>meeTimeTracker</RootNamespace>
     <ApplicationIcon>app.ico</ApplicationIcon>
   </PropertyGroup>
@@ -17,6 +17,7 @@
     <Content Include="web\**\*" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
+
 
 
 

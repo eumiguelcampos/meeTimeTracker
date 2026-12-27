@@ -50,12 +50,32 @@ public static class Atualizador
             await File.WriteAllBytesAsync(zip, await resp.Content.ReadAsByteArrayAsync());
         }
         var script = Path.Combine(temp, "atualizar.ps1");
+        var log = Path.Combine(Store.Pasta, "atualizacao.log");
         File.WriteAllText(script, $@"
-$pid0 = {Environment.ProcessId}
-try {{ Wait-Process -Id $pid0 -Timeout 30 -ErrorAction SilentlyContinue }} catch {{}}
-Expand-Archive -LiteralPath '{zip}' -DestinationPath '{pasta}' -Force
+$ErrorActionPreference = 'Stop'
+$log = '{log}'
+function Registrar($m) {{ Add-Content -LiteralPath $log -Value (""$(Get-Date -Format s) $m"") }}
+Registrar 'iniciando atualizacao'
+try {{
+  Wait-Process -Id {Environment.ProcessId} -Timeout 30 -ErrorAction SilentlyContinue
+  Expand-Archive -LiteralPath '{zip}' -DestinationPath '{pasta}' -Force
+  Registrar 'arquivos copiados com sucesso'
+}} catch {{
+  Registrar ('ERRO: ' + $_.Exception.Message)
+}}
 Start-Process -FilePath '{pasta}\meeTimeTracker.exe'
 ");
-        Process.Start(new ProcessStartInfo("powershell", $"-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File \"{script}\"") { UseShellExecute = false, CreateNoWindow = true });
+        // Se a pasta do programa não é gravável (ex.: Arquivos de Programas), pede permissão de administrador.
+        bool gravavel;
+        try { var teste = Path.Combine(pasta, ".teste-escrita"); File.WriteAllText(teste, ""); File.Delete(teste); gravavel = true; }
+        catch { gravavel = false; }
+        var info = new ProcessStartInfo("powershell", $"-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File \"{script}\"")
+        {
+            UseShellExecute = !gravavel,
+            CreateNoWindow = true,
+            WindowStyle = ProcessWindowStyle.Hidden,
+        };
+        if (!gravavel) info.Verb = "runas";
+        Process.Start(info);
     }
 }
