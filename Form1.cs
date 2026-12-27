@@ -11,6 +11,7 @@ public class Form1 : Form
     readonly System.Windows.Forms.Timer relogio = new() { Interval = 1000 };
     readonly NotifyIcon bandeja = new() { Visible = true, Text = "meeTimeTracker" };
     readonly Monitor monitor = new();
+    readonly Flyout flyout = new();
     readonly Config cfg = Config.Carregar();
     List<Sessao> historico = new();
     List<ProgramaInfo> instalados = new();
@@ -30,6 +31,7 @@ public class Form1 : Form
         menu.Items.Add("Sair", null, (s, e) => { bandeja.Visible = false; Application.Exit(); });
         bandeja.ContextMenuStrip = menu;
         bandeja.DoubleClick += (s, e) => MostrarJanela();
+        bandeja.MouseClick += (s, e) => { if (e.Button == MouseButtons.Left) AlternarFlyout(); };
 
         foreach (var s in cfg.Selecionados) monitor.Selecionados.Add(s);
         monitor.MinutosInatividade = cfg.MinutosInatividade;
@@ -70,6 +72,8 @@ public class Form1 : Form
         bandeja.Text = monitor.Contando ? "meeTimeTracker - contando" : "meeTimeTracker - pausado";
         if (ciclo % 30 == 0 && monitor.Atual != null) Store.Salvar(historico, cfg.PrazoDias);
         if (pronto) EnviarLive();
+        if (pronto && ciclo % 5 == 0) EnviarTotais();
+        if (flyout.Visible) AtualizarFlyout();
     }
 
     void EnviarLive()
@@ -86,6 +90,41 @@ public class Form1 : Form
         EnviarProjetos();
         EnviarProgramas(Programas.Abertos());
     }
+
+    /// Totais de hoje, semana, mês e por programa, a partir das sessões (inclui a sessão em andamento).
+    void EnviarTotais()
+    {
+        var agora = DateTime.Now;
+        double Atual() => monitor.Atual?.SegundosAtivos ?? 0;
+        var todas = historico.Concat(monitor.Atual != null ? new[] { monitor.Atual } : Array.Empty<Sessao>()).ToList();
+        double hoje = todas.Where(s => s.Inicio.Date == agora.Date).Sum(s => s.SegundosAtivos);
+        var semana = todas.Where(s => (agora.Date - s.Inicio.Date).TotalDays < 7 && (agora.Date - s.Inicio.Date).TotalDays >= 0).ToList();
+        double mes = todas.Where(s => s.Inicio.Year == agora.Year && s.Inicio.Month == agora.Month).Sum(s => s.SegundosAtivos);
+        var porPrograma = semana.GroupBy(s => s.Programa).Select(g => new { nome = cfg.Manuais.FirstOrDefault(m => m.Exe.Equals(g.Key, StringComparison.OrdinalIgnoreCase))?.Nome ?? g.Key, segundos = (int)g.Sum(x => x.SegundosAtivos) })
+                                .OrderByDescending(x => x.segundos).ToList();
+        Js("meeTotais(" + JsonSerializer.Serialize(new { hoje = (int)hoje, semana = (int)semana.Sum(s => s.SegundosAtivos), mes = (int)mes, porPrograma }) + ")");
+    }
+
+    void AlternarFlyout()
+    {
+        if (flyout.Visible) { flyout.Hide(); return; }
+        flyout.Posicionar();
+        flyout.Show();
+        AtualizarFlyout();
+    }
+
+    void AtualizarFlyout()
+    {
+        var prog = monitor.ProgramaAtual;
+        string status = prog == null ? "Sem programa selecionado" : monitor.Contando ? "Contando" : "Pausado por inatividade";
+        string nome = prog == null ? "Nenhum programa em uso" : (cfg.Manuais.FirstOrDefault(m => m.Exe.Equals(prog, StringComparison.OrdinalIgnoreCase))?.Nome ?? prog);
+        var agora = DateTime.Now;
+        double hoje = historico.Concat(monitor.Atual != null ? new[] { monitor.Atual } : Array.Empty<Sessao>())
+                               .Where(s => s.Inicio.Date == agora.Date).Sum(s => s.SegundosAtivos);
+        flyout.Atualizar(status, nome, Hms(monitor.SegundosSessao), "Hoje: " + Hms(hoje));
+    }
+
+    static string Hms(double s) => TimeSpan.FromSeconds((int)s).ToString(@"hh\:mm\:ss");
 
     void EnviarConfig() =>
         Js("meeConfig(" + JsonSerializer.Serialize(new { selecionados = cfg.Selecionados, minutosInatividade = cfg.MinutosInatividade, prazoDias = cfg.PrazoDias }) + ")");
@@ -122,6 +161,9 @@ public class Form1 : Form
         {
             case "pronto":
                 pronto = true; EnviarTudo();
+                break;
+            case "jsErro":
+                Log.Escrever("js: " + r.GetProperty("msg").GetString());
                 break;
             case "listarProgramas":
                 EnviarProgramas(Programas.Abertos());

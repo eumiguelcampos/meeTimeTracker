@@ -25,6 +25,19 @@ public class Monitor
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
     [DllImport("user32.dll")] static extern bool IsIconic(IntPtr hWnd);
     [DllImport("user32.dll")] static extern bool GetLastInputInfo(ref LASTINPUTINFO plii);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr hWnd, System.Text.StringBuilder s, int n);
+
+    static readonly HashSet<string> ClassesDeSistema = new() { "Shell_TrayWnd", "Shell_SecondaryTrayWnd", "NotifyIconOverflowWindow", "TrayNotifyWnd", "Progman", "WorkerW" };
+    string? ultimoPrograma;
+
+    /// Bandeja do Windows ou o próprio meeTimeTracker em foco: não é troca de programa.
+    bool EhJanelaDeSistema(IntPtr hwnd, uint pid)
+    {
+        if (pid == (uint)Environment.ProcessId) return true;
+        var sb = new System.Text.StringBuilder(128);
+        GetClassName(hwnd, sb, sb.Capacity);
+        return ClassesDeSistema.Contains(sb.ToString());
+    }
 
     public HashSet<string> Selecionados { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public int MinutosInatividade { get; set; } = 5;
@@ -44,7 +57,8 @@ public class Monitor
         if (ativo)
         {
             GetWindowThreadProcessId(fg, out uint pid);
-            try { exe = Process.GetProcessById((int)pid).ProcessName; } catch { exe = null; }
+            if (EhJanelaDeSistema(fg, pid)) exe = ultimoPrograma;
+            else { try { exe = Process.GetProcessById((int)pid).ProcessName; ultimoPrograma = exe; } catch { exe = null; } }
         }
         bool selecionado = exe != null && Selecionados.Contains(exe);
         bool inativo = IdleSegundos() >= MinutosInatividade * 60;

@@ -218,8 +218,8 @@
 
         <div class="stack">
           <div class="card"><div class="label">Hoje</div><div class="stat num" id="stHoje">05:43:18</div></div>
-          <div class="card"><div class="label">Semana</div><div class="stat num">21:40:12</div></div>
-          <div class="card"><div class="label">Mês</div><div class="stat num">74:05:40</div></div>
+          <div class="card"><div class="label">Semana</div><div class="stat num" id="stSemana">21:40:12</div></div>
+          <div class="card"><div class="label">Mês</div><div class="stat num" id="stMes">74:05:40</div></div>
         </div>
       </div>
 
@@ -431,6 +431,7 @@ SESS[8].fim = '09:58';
 let PRAZO = 7, selected = new Set(), live = {run:true, secs:6138};
 const ICONE = {archicad:"icones/archicad.svg", sketchup:"icones/sketchup.svg", autocad:"icones/autocad.svg", revit:"icones/autodeskrevit.svg", photoshop:"icones/photoshop.svg"};
 const PN = id => (PROGS.find(p=>p.id===id)||{}).n || id;
+function nomeP(x){ const p = (typeof PROGS!=='undefined') && PROGS.find(q=>q.id===x); return p ? p.n : x; }
 const PNAME = {archicad:'Archicad', sketchup:'SketchUp', autocad:'AutoCAD', photoshop:'Photoshop', revit:'Revit', lumion:'Lumion', blender:'Blender', excel:'Excel', chrome:'Chrome'};
 
 /* ---------- utilidades ---------- */
@@ -458,7 +459,20 @@ $('#tpToggle').onclick = toggleLive;
 function barRows(items, max){
   return items.map(i=>`<div class="bar"><span class="ptag">${i.dot}${i.name}</span><div class="track"><div class="fill" style="width:${Math.round(i.v/max*100)}%;background:${i.c}"></div></div><span class="v num">${i.label}</span></div>`).join('');
 }
+function meeTotais(t){
+  if(!REAL) return;
+  $('#stHoje').textContent = hms(t.hoje);
+  $('#stSemana').textContent = hms(t.semana);
+  $('#stMes').textContent = hms(t.mes);
+  const max = Math.max(1, ...t.porPrograma.map(p => p.segundos));
+  const cores = ['#00BFFF','#FFFFFF','rgba(255,255,255,.55)','#BFBFBF'];
+  $('#barsProg').innerHTML = t.porPrograma.length
+    ? barRows(t.porPrograma.map((p,i) => ({ name:p.nome, c:cores[i%4], v:p.segundos/3600, label:hms(p.segundos), dot:`<i style="width:9px;height:9px;border-radius:3px;background:${cores[i%4]}"></i>` })), Math.max(0.0001, max/3600))
+    : '<div class="sub-s">Nenhuma sessão nesta semana</div>';
+  $('#barsProj').innerHTML = '<div class="sub-s">Ainda sem projeto nas sessões</div>';
+}
 function renderDash(){
+  if(REAL) return;
   const progs=[
     {name:'Archicad', c:COR.archicad, v:9.8, label:'09:48'},
     {name:'SketchUp', c:COR.sketchup, v:5.2, label:'05:12'},
@@ -548,7 +562,7 @@ function renderHist(){
     const action = (s.saved ? '' : '<button class="btn sm" data-one="'+s.id+'">Salvar log</button> ') + '<button class="btn ghost sm" data-del="'+s.id+'">Apagar</button>';
     html += `<tr class="sess ${s.saved?'saved':''}">
       <td>${s.saved?'':`<input type="checkbox" class="cb" data-sel="${s.id}" ${on?'checked':''}>`}</td>
-      <td><span class="ptag">${dot(s.prog)}<b style="font-weight:600">${s.pn||PNAME[s.prog]}</b></span></td>
+      <td><span class="ptag">${dot(s.prog)}<b style="font-weight:600">${s.pn||nomeP(s.prog)}</b></span></td>
       <td>${s.proj}</td>
       <td class="tc nw">${s.ini} → ${s.fim}</td>
       <td class="tc"><b style="font-weight:600">${s.t}</b></td>
@@ -586,7 +600,7 @@ $('#btnAll').onclick = () => {
 
 /* ---------- relatórios ---------- */
 function renderChips(){
-  $('#rChips').innerHTML = PROGS.filter(p=>p.sel).map(p=>`<button class="chip on" data-rp="${p.id}"><i style="background:${COR[p.id]}"></i>${PNAME[p.id]}</button>`).join('');
+  $('#rChips').innerHTML = PROGS.filter(p=>p.sel).map(p=>`<button class="chip on" data-rp="${p.id}"><i style="background:${COR[p.id]}"></i>${nomeP(p.id)}</button>`).join('');
   document.querySelectorAll('[data-rp]').forEach(b=>b.onclick=()=>{ b.classList.toggle('on'); updRep(); });
   updRep();
 }
@@ -595,7 +609,7 @@ function renderRSess(){
   const ativos = [...document.querySelectorAll('[data-rp].on')].map(b=>b.dataset.rp);
   const list = SESS.filter(s=>ativos.includes(s.prog) && !s.saved);
   rSel = new Set([...rSel].filter(id=>list.some(s=>s.id===id)));
-  $('#rSess').innerHTML = list.map(s=>`<label class="sess-i"><input type="checkbox" class="cb" data-rs="${s.id}" ${rSel.has(s.id)?'checked':''}><span>${PNAME[s.prog]} · ${s.day.split(' · ')[0]} ${s.ini} → ${s.fim}</span><span class="num sub-s">${s.t}</span></label>`).join('') || '<div class="sub-s">Nenhuma sessão nova neste período</div>';
+  $('#rSess').innerHTML = list.map(s=>`<label class="sess-i"><input type="checkbox" class="cb" data-rs="${s.id}" ${rSel.has(s.id)?'checked':''}><span>${nomeP(s.prog)} · ${s.day.split(' · ')[0]} ${s.ini} → ${s.fim}</span><span class="num sub-s">${s.t}</span></label>`).join('') || '<div class="sub-s">Nenhuma sessão nova neste período</div>';
   document.querySelectorAll('[data-rs]').forEach(c=>c.onchange=()=>{ c.checked?rSel.add(c.dataset.rs):rSel.delete(c.dataset.rs); renderRSess(); });
   const b = $('#btnRSave'); b.textContent = 'Salvar sessões selecionadas ('+rSel.size+')'; b.disabled = rSel.size===0;
   b.onclick = () => openSave([...rSel]);
@@ -604,7 +618,7 @@ function renderRSess(){
   const per = $('#rPeriodo').value;
   const maxIdade = per === 'Hoje' ? 0 : per === 'Este mês' ? 30 : 6;
   const rows = SESS.filter(s => ativos.includes(s.prog) && s.age <= maxIdade && !s.saved_fora);
-  $('#rRows').innerHTML = rows.map(s => `<tr><td>${s.day}</td><td>${s.pn||PNAME[s.prog]||s.prog}</td><td class="num">${s.ini} → ${s.fim}</td><td class="num">${s.t}</td><td>${s.pausas!=='0' ? 'Automático · pausas '+s.pausas : 'Automático'}</td></tr>`).join('')
+  $('#rRows').innerHTML = rows.map(s => `<tr><td>${s.day}</td><td>${s.pn||nomeP(s.prog)||s.prog}</td><td class="num">${s.ini} → ${s.fim}</td><td class="num">${s.t}</td><td>${s.pausas!=='0' ? 'Automático · pausas '+s.pausas : 'Automático'}</td></tr>`).join('')
     || '<tr><td colspan="5" style="color:#5B6475">Nenhuma sessão neste período para os programas marcados</td></tr>';
   const segs = rows.reduce((a,s)=>a+(s.secs||0),0);
   const hh = pad(Math.floor(segs/3600))+':'+pad(Math.floor(segs%3600/60))+':'+pad(segs%60);
@@ -629,7 +643,7 @@ function updRep(){
   if(REAL) { updRepReal(); renderRSess(); return; }
   const ativos = [...document.querySelectorAll('[data-rp].on')].map(b=>b.dataset.rp);
   const rows = SESS.filter(s=>ativos.includes(s.prog) && s.age<=6).slice(0,7);
-  $('#rRows').innerHTML = rows.map(s=>`<tr><td>${s.day.split(' · ')[1]||s.day}</td><td>${PNAME[s.prog]}</td><td class="num nw">${s.ini} → ${s.fim}</td><td class="num">${s.t}</td><td>${s.pausadaInat?'Automático · pausa 14 min':'Automático'}</td></tr>`).join('') || '<tr><td colspan="5" style="color:#5B6475">Nenhum programa marcado</td></tr>';
+  $('#rRows').innerHTML = rows.map(s=>`<tr><td>${s.day.split(' · ')[1]||s.day}</td><td>${nomeP(s.prog)}</td><td class="num nw">${s.ini} → ${s.fim}</td><td class="num">${s.t}</td><td>${s.pausadaInat?'Automático · pausa 14 min':'Automático'}</td></tr>`).join('') || '<tr><td colspan="5" style="color:#5B6475">Nenhum programa marcado</td></tr>';
   const n = rows.length;
   renderRSess();
   $('#rSize').textContent = `PDF ≈ ${(60 + n*22)} KB · CSV ≈ ${(1 + n*0.9).toFixed(1).replace('.',',')} KB`;
@@ -677,9 +691,12 @@ tglStartup.onchange = () => { try{ localStorage.setItem('iniciarWindows', tglSta
 
 /* ---------- ponte com o programa (WebView2) ---------- */
 const REAL = !!(window.chrome && window.chrome.webview);
+window.addEventListener('error', ev => bridge({cmd:'jsErro', msg: (ev.message||'') + ' linha ' + ev.lineno}));
+window.addEventListener('unhandledrejection', ev => bridge({cmd:'jsErro', msg: 'promessa: ' + String(ev.reason)}));
 function bridge(o){ if(REAL) window.chrome.webview.postMessage(JSON.stringify(o)); }
 function meeLive(e){
   if(!REAL) return;
+  try {
   live.secs = e.segundos; live.run = e.contando || !e.ativo;
   const nome = e.programa ? e.programa : 'Nenhum programa em uso';
   document.querySelector('#live .sub').innerHTML = '<b>'+nome+'</b>' + (e.ativo ? ' &nbsp;·&nbsp; em primeiro plano' : ' &nbsp;·&nbsp; aguardando');
@@ -687,11 +704,12 @@ function meeLive(e){
   $('#livePill').className = 'pill ' + (e.contando ? 'ok' : 'warn');
   $('#livePill').textContent = e.contando ? '● Contando' : (e.ativo ? '❚❚ Pausado por inatividade' : '○ Sem programa selecionado');
   $('#trayTxt').textContent = e.contando ? 'Contando · ' + e.programa : (e.ativo ? 'Pausado por inatividade' : 'Sem programa selecionado');
+} catch(err){ bridge({cmd:'jsErro', msg:'meeLive: ' + err.message}); }
 }
 function meeSessoes(lista, prazo){
   if(!REAL) return;
   PRAZO = prazo;
-  SESS = lista.map(s => ({ id:s.id, age: Math.floor(s.idade), day: s.dia, prog: s.programa, pn: s.programa, proj: '—', ini: s.inicio, fim: s.fim, t: hms(s.segundos), secs: s.segundos, pausas: String(s.pausas), saved: s.salva }));
+  SESS = lista.map(s => ({ id:s.id, age: Math.floor(s.idade), day: s.dia, prog: s.programa, pn: '', proj: '—', ini: s.inicio, fim: s.fim, t: hms(s.segundos), secs: s.segundos, pausas: String(s.pausas), saved: s.salva }));
   renderHist();
 }
 function meeConfig(c){
@@ -711,6 +729,7 @@ function meeProgramas(lista){
 function meeProjetos(lista){
   if(!REAL) return;
   PROJ = lista.map(p => ({ id:p.id, n:p.nome, cli:p.cliente, rate:p.tarifa, h:0 }));
+  $('#rProj').innerHTML = '<option value="Todos">Todos</option>' + PROJ.map(p => '<option value="'+p.n.replace(/"/g,'&quot;')+'">'+p.n+'</option>').join('');
   renderProj();
 }
 if(REAL){
@@ -724,6 +743,7 @@ if(REAL){
     $('#npName').value=''; $('#npCli').value=''; $('#npRate').value=''; $('#newp').classList.remove('on'); toast('Projeto adicionado');
   };
   document.getElementById('toggleLive').style.display = 'none';
+  document.querySelector('.trayWrap').style.display = 'none';
 }
 
 /* ---------- atualizações ---------- */
