@@ -1,0 +1,56 @@
+using System.Diagnostics;
+using Microsoft.Win32;
+
+namespace meeTimeTracker;
+
+public record ProgramaInfo(string Exe, string Nome, string Origem);
+
+/// Encontra programas instalados (registro do Windows) e os que estão abertos agora.
+public static class Programas
+{
+    public static List<ProgramaInfo> Instalados()
+    {
+        var achados = new Dictionary<string, ProgramaInfo>(StringComparer.OrdinalIgnoreCase);
+        string[] raizes = { @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall", @"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall" };
+        foreach (var (hive, nomeHive) in new[] { (Registry.LocalMachine, "HKLM"), (Registry.CurrentUser, "HKCU") })
+            foreach (var raiz in raizes)
+            {
+                using var chave = hive.OpenSubKey(raiz);
+                if (chave == null) continue;
+                foreach (var sub in chave.GetSubKeyNames())
+                {
+                    try
+                    {
+                        using var k = chave.OpenSubKey(sub);
+                        var nome = k?.GetValue("DisplayName") as string;
+                        var local = k?.GetValue("InstallLocation") as string;
+                        if (string.IsNullOrWhiteSpace(nome) || string.IsNullOrWhiteSpace(local) || !Directory.Exists(local)) continue;
+                        foreach (var exe in Directory.EnumerateFiles(local, "*.exe", SearchOption.TopDirectoryOnly))
+                        {
+                            var nomeExe = Path.GetFileNameWithoutExtension(exe);
+                            if (nomeExe.Contains("uninst", StringComparison.OrdinalIgnoreCase) || nomeExe.Contains("setup", StringComparison.OrdinalIgnoreCase)) continue;
+                            if (!achados.ContainsKey(nomeExe)) achados[nomeExe] = new ProgramaInfo(nomeExe, nome, "instalado");
+                        }
+                    }
+                    catch (Exception ex) { Log.Escrever("varredura " + nomeHive + ": " + ex.Message); }
+                }
+            }
+        return achados.Values.OrderBy(p => p.Nome).ToList();
+    }
+
+    public static List<ProgramaInfo> Abertos()
+    {
+        var lista = new List<ProgramaInfo>();
+        foreach (var p in Process.GetProcesses())
+        {
+            try
+            {
+                if (p.MainWindowHandle == IntPtr.Zero) continue;
+                lista.Add(new ProgramaInfo(p.ProcessName, p.MainWindowTitle is { Length: > 0 } t ? t : p.ProcessName, "aberto"));
+            }
+            catch (Exception ex) { Log.Escrever("aberto: " + ex.Message); }
+            finally { p.Dispose(); }
+        }
+        return lista.GroupBy(x => x.Exe, StringComparer.OrdinalIgnoreCase).Select(g => g.First()).ToList();
+    }
+}

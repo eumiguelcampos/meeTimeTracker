@@ -11,8 +11,9 @@ public class Form1 : Form
     readonly System.Windows.Forms.Timer relogio = new() { Interval = 1000 };
     readonly NotifyIcon bandeja = new() { Visible = true, Text = "meeTimeTracker" };
     readonly Monitor monitor = new();
+    readonly Config cfg = Config.Carregar();
     List<Sessao> historico = new();
-    int prazoDias = 7;
+    List<ProgramaInfo> instalados = new();
     bool pronto;
     int ciclo;
 
@@ -30,25 +31,36 @@ public class Form1 : Form
         bandeja.ContextMenuStrip = menu;
         bandeja.DoubleClick += (s, e) => MostrarJanela();
 
-        monitor.SessaoFechada += s => { historico.Insert(0, s); Store.Salvar(historico, prazoDias); };
+        foreach (var s in cfg.Selecionados) monitor.Selecionados.Add(s);
+        monitor.MinutosInatividade = cfg.MinutosInatividade;
+        monitor.SessaoFechada += s => { historico.Insert(0, s); Store.Salvar(historico, cfg.PrazoDias); };
         historico = Store.Carregar();
 
         Load += async (s, e) => await IniciarWeb();
         FormClosing += (s, e) => { if (e.CloseReason == CloseReason.UserClosing) { e.Cancel = true; Hide(); } };
-        relogio.Tick += (s, e) => Tick();
+        relogio.Tick += (s, e) => Seguro(Tick);
         relogio.Start();
+        Task.Run(() => { try { instalados = Programas.Instalados(); } catch (Exception ex) { Log.Escrever("instalados: " + ex.Message); } });
+    }
+
+    static void Seguro(Action a)
+    {
+        try { a(); } catch (Exception ex) { Log.Escrever(ex.ToString()); }
     }
 
     async Task IniciarWeb()
     {
-        var env = await CoreWebView2Environment.CreateAsync(null, Store.Pasta);
-        await web.EnsureCoreWebView2Async(env);
-        web.CoreWebView2.Settings.AreDevToolsEnabled = false;
-        web.CoreWebView2.Settings.AreDefaultContextMenusEnabled = false;
-        web.CoreWebView2.WebMessageReceived += (s, e) => Mensagem(e.TryGetWebMessageAsString());
-        web.CoreWebView2.NavigationCompleted += (s, e) => { };
-        web.CoreWebView2.SetVirtualHostNameToFolderMapping("mee.app", Path.Combine(AppContext.BaseDirectory, "web"), CoreWebView2HostResourceAccessKind.Allow);
-        web.CoreWebView2.Navigate("https://mee.app/index.html");
+        try
+        {
+            var env = await CoreWebView2Environment.CreateAsync(null, Store.Pasta);
+            await web.EnsureCoreWebView2Async(env);
+            web.CoreWebView2.Settings.AreDevToolsEnabled = false;
+            web.CoreWebView2.Settings.AreDefaultContextMenusEnabled = false;
+            web.CoreWebView2.WebMessageReceived += (s, e) => Seguro(() => Mensagem(e.TryGetWebMessageAsString()));
+            web.CoreWebView2.SetVirtualHostNameToFolderMapping("mee.app", Path.Combine(AppContext.BaseDirectory, "web"), CoreWebView2HostResourceAccessKind.Allow);
+            web.CoreWebView2.Navigate("https://mee.app/index.html");
+        }
+        catch (Exception ex) { Log.Escrever("webview: " + ex.Message); MessageBox.Show("Não foi possível abrir a tela. Veja " + Store.Pasta + "\\erro.log", "meeTimeTracker"); }
     }
 
     void Tick()
@@ -56,33 +68,46 @@ public class Form1 : Form
         monitor.Tick();
         ciclo++;
         bandeja.Text = monitor.Contando ? "meeTimeTracker - contando" : "meeTimeTracker - pausado";
-        if (ciclo % 30 == 0 && monitor.Atual != null) Store.Salvar(historico, prazoDias);
+        if (ciclo % 30 == 0 && monitor.Atual != null) Store.Salvar(historico, cfg.PrazoDias);
         if (pronto) EnviarLive();
     }
 
     void EnviarLive()
     {
-        var est = new
-        {
-            programa = monitor.ProgramaAtual ?? "",
-            contando = monitor.Contando,
-            segundos = (int)monitor.SegundosSessao,
-            ativo = monitor.ProgramaAtual != null
-        };
+        var est = new { programa = monitor.ProgramaAtual ?? "", contando = monitor.Contando, segundos = (int)monitor.SegundosSessao, ativo = monitor.ProgramaAtual != null };
         Js("meeLive(" + JsonSerializer.Serialize(est) + ")");
     }
 
     void EnviarTudo()
     {
         EnviarLive();
+        EnviarConfig();
         EnviarSessoes();
-        Js("meeConfig(" + JsonSerializer.Serialize(new { selecionados = monitor.Selecionados, minutosInatividade = monitor.MinutosInatividade, prazoDias }) + ")");
+        EnviarProjetos();
+        EnviarProgramas(Programas.Abertos());
     }
+
+    void EnviarConfig() =>
+        Js("meeConfig(" + JsonSerializer.Serialize(new { selecionados = cfg.Selecionados, minutosInatividade = cfg.MinutosInatividade, prazoDias = cfg.PrazoDias }) + ")");
 
     void EnviarSessoes()
     {
         var lista = historico.Select(s => new { id = s.Id, programa = s.Programa, inicio = s.Inicio.ToString("HH:mm"), fim = s.Fim.ToString("HH:mm"), dia = s.Inicio.ToString("yyyy-MM-dd"), segundos = (int)s.SegundosAtivos, pausas = s.Pausas, salva = s.Salva, idade = (DateTime.Now - s.Inicio).TotalDays });
-        Js("meeSessoes(" + JsonSerializer.Serialize(lista) + ", " + prazoDias + ")");
+        Js("meeSessoes(" + JsonSerializer.Serialize(lista) + ", " + cfg.PrazoDias + ")");
+    }
+
+    void EnviarProjetos() => Js("meeProjetos(" + JsonSerializer.Serialize(cfg.Projetos) + ")");
+
+    /// Junta programas abertos, instalados e adicionados à mão, sem repetir.
+    void EnviarProgramas(List<ProgramaInfo> abertos)
+    {
+        var mapa = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
+        void Add(string exe, string nome, string origem) { if (!mapa.ContainsKey(exe)) mapa[exe] = new { exe, nome, origem, sel = cfg.Selecionados.Contains(exe, StringComparer.OrdinalIgnoreCase) }; }
+        foreach (var m in cfg.Manuais) Add(m.Exe, m.Nome, "manual");
+        foreach (var a in abertos) Add(a.Exe, a.Nome, "aberto");
+        foreach (var i in instalados) Add(i.Exe, i.Nome, "instalado");
+        foreach (var s in cfg.Selecionados) Add(s, s, "selecionado");
+        Js("meeProgramas(" + JsonSerializer.Serialize(mapa.Values) + ")");
     }
 
     void Js(string script) { if (pronto) web.CoreWebView2.ExecuteScriptAsync(script); }
@@ -92,36 +117,75 @@ public class Form1 : Form
         if (texto == null) return;
         using var doc = JsonDocument.Parse(texto);
         var r = doc.RootElement;
-        switch (r.GetProperty("cmd").GetString())
+        var cmd = r.GetProperty("cmd").GetString();
+        switch (cmd)
         {
-            case "verificarAtualizacao":
-                _ = VerificarAtualizacao();
-                break;
-            case "instalarAtualizacao":
-                _ = InstalarAtualizacao(r.GetProperty("url").GetString()!);
-                break;
             case "pronto":
                 pronto = true; EnviarTudo();
                 break;
-            case "listarAbertos":
-                var nomes = Process.GetProcesses().Where(p => p.MainWindowHandle != IntPtr.Zero).Select(p => p.ProcessName).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(n => n);
-                Js("meeAbertos(" + JsonSerializer.Serialize(nomes) + ")");
+            case "listarProgramas":
+                EnviarProgramas(Programas.Abertos());
+                break;
+            case "varrer":
+                instalados = Programas.Instalados();
+                EnviarProgramas(Programas.Abertos());
+                break;
+            case "adicionarExe":
+                using (var dlg = new OpenFileDialog { Filter = "Programas|*.exe", Title = "Escolha o executável" })
+                    if (dlg.ShowDialog(this) == DialogResult.OK)
+                    {
+                        var nome = FileVersionInfo.GetVersionInfo(dlg.FileName).ProductName;
+                        if (string.IsNullOrWhiteSpace(nome)) nome = Path.GetFileNameWithoutExtension(dlg.FileName);
+                        var exe = Path.GetFileNameWithoutExtension(dlg.FileName);
+                        if (!cfg.Manuais.Any(m => m.Exe.Equals(exe, StringComparison.OrdinalIgnoreCase)))
+                            cfg.Manuais.Add(new Manual { Exe = exe, Nome = nome, Caminho = dlg.FileName });
+                        cfg.Salvar();
+                        EnviarProgramas(Programas.Abertos());
+                    }
+                break;
+            case "removerManual":
+                var ex = r.GetProperty("exe").GetString()!;
+                cfg.Manuais.RemoveAll(m => m.Exe.Equals(ex, StringComparison.OrdinalIgnoreCase));
+                cfg.Selecionados.RemoveAll(s => s.Equals(ex, StringComparison.OrdinalIgnoreCase));
+                monitor.Selecionados.Remove(ex);
+                cfg.Salvar();
+                EnviarConfig();
+                EnviarProgramas(Programas.Abertos());
                 break;
             case "selecionar":
-                var exe = r.GetProperty("exe").GetString()!;
-                if (r.GetProperty("on").GetBoolean()) monitor.Selecionados.Add(exe); else monitor.Selecionados.Remove(exe);
-                EnviarTudo();
+                var selExe = r.GetProperty("exe").GetString()!;
+                var on = r.GetProperty("on").GetBoolean();
+                cfg.Selecionados.RemoveAll(s => s.Equals(selExe, StringComparison.OrdinalIgnoreCase));
+                if (on) cfg.Selecionados.Add(selExe);
+                if (on) monitor.Selecionados.Add(selExe); else monitor.Selecionados.Remove(selExe);
+                cfg.Salvar();
+                EnviarConfig();
+                break;
+            case "salvarProjeto":
+                var pid = r.TryGetProperty("id", out var idEl) ? idEl.GetString() : null;
+                var proj = pid != null ? cfg.Projetos.FirstOrDefault(p => p.Id == pid) : null;
+                if (proj == null) { proj = new Projeto(); cfg.Projetos.Add(proj); }
+                proj.Nome = r.GetProperty("nome").GetString() ?? "";
+                proj.Cliente = r.GetProperty("cliente").GetString() ?? "";
+                proj.Tarifa = r.GetProperty("tarifa").GetDouble();
+                cfg.Salvar();
+                EnviarProjetos();
+                break;
+            case "apagarProjeto":
+                cfg.Projetos.RemoveAll(p => p.Id == r.GetProperty("id").GetString());
+                cfg.Salvar();
+                EnviarProjetos();
                 break;
             case "salvarSessoes":
                 var ids = r.GetProperty("ids").EnumerateArray().Select(x => x.GetString()).ToHashSet();
                 foreach (var s in historico.Where(s => ids.Contains(s.Id))) s.Salva = true;
-                Store.Salvar(historico, prazoDias);
+                Store.Salvar(historico, cfg.PrazoDias);
                 EnviarSessoes();
                 break;
             case "apagarSessao":
                 var id = r.GetProperty("id").GetString();
-                historico.RemoveAll(s => s.Id == id && s.Salva);
-                Store.Salvar(historico, prazoDias);
+                historico.RemoveAll(s => s.Id == id);
+                Store.Salvar(historico, cfg.PrazoDias);
                 EnviarSessoes();
                 break;
             case "exportarCsv":
@@ -131,12 +195,21 @@ public class Form1 : Form
                         Store.ExportarCsv(historico.Where(s => ids2.Contains(s.Id)), dlg.FileName);
                 break;
             case "minutosInatividade":
-                monitor.MinutosInatividade = Math.Max(1, r.GetProperty("valor").GetInt32());
+                cfg.MinutosInatividade = Math.Max(1, r.GetProperty("valor").GetInt32());
+                monitor.MinutosInatividade = cfg.MinutosInatividade;
+                cfg.Salvar();
                 break;
             case "prazo":
-                prazoDias = Math.Max(1, r.GetProperty("valor").GetInt32());
-                Store.Salvar(historico, prazoDias);
+                cfg.PrazoDias = Math.Max(1, r.GetProperty("valor").GetInt32());
+                cfg.Salvar();
+                Store.Salvar(historico, cfg.PrazoDias);
                 EnviarSessoes();
+                break;
+            case "verificarAtualizacao":
+                _ = VerificarAtualizacao();
+                break;
+            case "instalarAtualizacao":
+                _ = InstalarAtualizacao(r.GetProperty("url").GetString()!);
                 break;
         }
     }
@@ -148,10 +221,7 @@ public class Form1 : Form
             var info = await Atualizador.Verificar();
             Js("meeAtualizacao(" + JsonSerializer.Serialize(new { nova = info.Nova, versao = info.Versao, url = info.Url }) + ")");
         }
-        catch (Exception)
-        {
-            Js("meeAtualizacao({erro:true})");
-        }
+        catch (Exception ex) { Log.Escrever("atualizacao: " + ex.Message); Js("meeAtualizacao({erro:true})"); }
     }
 
     async Task InstalarAtualizacao(string url)
@@ -163,14 +233,9 @@ public class Form1 : Form
             bandeja.Visible = false;
             Application.Exit();
         }
-        catch (Exception)
-        {
-            Js("meeAtualizacao({erroInstalar:true})");
-        }
+        catch (Exception ex) { Log.Escrever("instalar atualizacao: " + ex.Message); Js("meeAtualizacao({erroInstalar:true})"); }
     }
 
     void MostrarJanela() { Show(); WindowState = FormWindowState.Normal; Activate(); }
 }
-
-
 

@@ -173,7 +173,7 @@
 <div class="app">
 
   <aside>
-    <div class="brand"><img src="logo-mee-branca.png" alt="mee" style="height:26px;width:auto;display:block"></div>
+    <div class="brand"><img src="logo-mee-branca.png" alt="mee" style="height:22px;width:auto;display:block"><b style="font-size:13px;white-space:nowrap">Time Tracker</b></div>
     <nav class="nav" id="nav">
       <button data-go="inicio" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg>Início</button>
       <button data-go="programas"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg>Programas</button>
@@ -501,11 +501,12 @@ function renderProgs(){
   const card = p => `<div class="prog ${p.sel?'sel':''}">
       <div class="ico" style="background:${ICONE[p.id]?"#1A1A1A":COR[p.id]};border:1px solid rgba(191,191,191,.18)">${ICONE[p.id]?`<img src="${ICONE[p.id]}" alt="" style="width:22px;height:22px;${p.id==="photoshop"?"":"filter:brightness(0) invert(1)"}">`:p.n[0]}</div>
       <div class="meta"><b>${p.n}</b><span>${p.manual?"Adicionado manualmente":"versão "+p.v}</span></div>
-      <label class="sw"><input type="checkbox" data-prog="${p.id}" ${p.sel?'checked':''}><span></span></label>
+      <label class="sw"><input type="checkbox" data-prog="${p.id}" ${p.sel?'checked':''}><span></span></label>${p.manual && REAL ? '<button class="btn sm ghost" data-rmman="'+p.id+'">Remover</button>' : ''}
     </div>`;
   $('#plistSel').innerHTML = list.filter(p=>p.sel).map(card).join('') || '<div class="sub-s">Nenhum programa</div>';
   $('#plistAll').innerHTML = list.filter(p=>!p.sel).map(card).join('');
   $('#selCount').textContent = PROGS.filter(p=>p.sel).length + ' contabilizados';
+  document.querySelectorAll('[data-rmman]').forEach(b=>b.onclick=()=>{ bridge({cmd:'removerManual', exe:b.dataset.rmman}); });
   document.querySelectorAll('[data-prog]').forEach(i=>i.onchange=()=>{
     const p = PROGS.find(x=>x.id===i.dataset.prog); p.sel=i.checked; bridge({cmd:'selecionar', exe:p.id, on:i.checked}); renderProgs(); renderChips();
   });
@@ -543,9 +544,7 @@ function renderHist(){
     if(s.day!==last){ html+=`<tr><td colspan="8" class="day">${s.day}</td></tr>`; last=s.day; }
     const on = selected.has(s.id);
     const prazoCell = s.saved ? '<span class="pill ok">Salva · sem prazo</span>' : expira(s);
-    const action = s.saved
-      ? '<button class="btn ghost sm" data-del="'+s.id+'">Apagar</button>'
-      : '<button class="btn sm" data-one="'+s.id+'">Salvar log</button>';
+    const action = (s.saved ? '' : '<button class="btn sm" data-one="'+s.id+'">Salvar log</button> ') + '<button class="btn ghost sm" data-del="'+s.id+'">Apagar</button>';
     html += `<tr class="sess ${s.saved?'saved':''}">
       <td>${s.saved?'':`<input type="checkbox" class="cb" data-sel="${s.id}" ${on?'checked':''}>`}</td>
       <td><span class="ptag">${dot(s.prog)}<b style="font-weight:600">${s.pn||PNAME[s.prog]}</b></span></td>
@@ -562,7 +561,7 @@ function renderHist(){
   $('#btnBulk').disabled = n===0;
   document.querySelectorAll('[data-sel]').forEach(c=>c.onchange=()=>{ c.checked?selected.add(c.dataset.sel):selected.delete(c.dataset.sel); renderHist(); });
   document.querySelectorAll('[data-one]').forEach(b=>b.onclick=()=>openSave([b.dataset.one]));
-  document.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{ if(REAL) bridge({cmd:'apagarSessao', id:b.dataset.del}); SESS=SESS.filter(s=>s.id!==b.dataset.del); renderHist(); toast('Sessão apagada'); });
+  document.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{ if(!confirm('Apagar esta sessão? Não dá para desfazer.')) return; if(REAL) bridge({cmd:'apagarSessao', id:b.dataset.del}); SESS=SESS.filter(s=>s.id!==b.dataset.del); renderHist(); toast('Sessão apagada'); });
 }
 let pendingSave = [];
 function openSave(ids){
@@ -619,13 +618,14 @@ function renderProj(){
     const fmtBR = x => 'R$ '+x.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
     return `<div class="card proj">
       <div class="spread"><div><h3>${p.n}</h3><div class="cl">${p.cli}</div></div>
-        <div class="row"><span class="label">R$/h</span><input class="field rate num" type="number" value="${p.rate||''}" data-rate="${p.id}" placeholder="—"></div></div>
+        <div class="row"><span class="label">R$/h</span><input class="field rate num" type="number" value="${p.rate||''}" data-rate="${p.id}" placeholder="—"> <button class="btn sm ghost" data-delproj="${p.id}">Apagar</button></div></div>
       <div class="kv">
         <div><div class="label">Horas acumuladas</div><div class="v num">${p.h.toFixed(1).replace('.',',')} h</div></div>
         <div><div class="label">Valor acumulado</div><div class="v num">${val?fmtBR(val):'—'}</div></div>
       </div></div>`;
   }).join('');
-  document.querySelectorAll('[data-rate]').forEach(i=>i.onchange=()=>{ const p=PROJ.find(x=>x.id==i.dataset.rate); p.rate=+i.value||0; renderProj(); toast('Tarifa atualizada'); });
+  document.querySelectorAll('[data-rate]').forEach(i=>i.onchange=()=>{ const p=PROJ.find(x=>x.id==i.dataset.rate); p.rate=+i.value||0; if(REAL) bridge({cmd:'salvarProjeto', id:p.id, nome:p.n, cliente:p.cli, tarifa:p.rate}); renderProj(); toast('Tarifa atualizada'); });
+  document.querySelectorAll('[data-delproj]').forEach(b=>b.onclick=()=>{ if(!confirm('Apagar este projeto?')) return; if(REAL) bridge({cmd:'apagarProjeto', id:b.dataset.delproj}); PROJ=PROJ.filter(x=>String(x.id)!==b.dataset.delproj); renderProj(); toast('Projeto apagado'); });
 }
 $('#btnNewP').onclick = () => $('#newp').classList.toggle('on');
 $('#npSave').onclick = () => {
@@ -673,13 +673,30 @@ function meeConfig(c){
   $('#sideFoot').textContent = 'Histórico: ' + c.prazoDias + ' dias';
   renderProgs(); renderChips();
 }
-function meeAbertos(nomes){
+function meeProgramas(lista){
   if(!REAL) return;
-  const sel = new Set(PROGS.filter(p=>p.sel).map(p=>p.id));
-  PROGS = nomes.map(n => ({ id:n, n:n, v:'em execução', sel: sel.has(n) }));
+  const rot = {aberto:'em execução', manual:'adicionado manualmente', instalado:'instalado', selecionado:'selecionado'};
+  PROGS = lista.map(p => ({ id:p.exe, n:p.nome, v:rot[p.origem]||'', sel:p.sel, manual:p.origem==='manual' }));
+  $('#btnScan').textContent = 'Varrer programas'; $('#btnScan').disabled = false;
   renderProgs(); renderChips();
 }
-if(REAL){ bridge({cmd:"pronto"}); setInterval(()=>bridge({cmd:'listarAbertos'}), 15000); }
+function meeProjetos(lista){
+  if(!REAL) return;
+  PROJ = lista.map(p => ({ id:p.id, n:p.nome, cli:p.cliente, rate:p.tarifa, h:0 }));
+  renderProj();
+}
+if(REAL){
+  bridge({cmd:'pronto'});
+  setInterval(()=>bridge({cmd:'listarProgramas'}), 20000);
+  $('#btnScan').onclick = () => { $('#btnScan').textContent = 'Varrendo…'; $('#btnScan').disabled = true; bridge({cmd:'varrer'}); };
+  $('#btnExe').onclick = () => bridge({cmd:'adicionarExe'});
+  $('#npSave').onclick = () => {
+    const n = $('#npName').value.trim(); if(!n) return;
+    bridge({cmd:'salvarProjeto', nome:n, cliente:$('#npCli').value.trim()||'—', tarifa:+$('#npRate').value||0});
+    $('#npName').value=''; $('#npCli').value=''; $('#npRate').value=''; $('#newp').classList.remove('on'); toast('Projeto adicionado');
+  };
+  document.getElementById('toggleLive').style.display = 'none';
+}
 
 /* ---------- atualizações ---------- */
 let updUrl = null;
@@ -706,6 +723,7 @@ go(TITULOS[start] ? start : 'inicio');
 </script>
 </body>
 </html>
+
 
 
 
