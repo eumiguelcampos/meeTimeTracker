@@ -3,7 +3,7 @@ using Microsoft.Win32;
 
 namespace meeTimeTracker;
 
-public record ProgramaInfo(string Exe, string Nome, string Origem);
+public record ProgramaInfo(string Exe, string Nome, string Origem, string Caminho = "");
 
 /// Encontra programas instalados (registro do Windows) e os que estão abertos agora.
 public static class Programas
@@ -29,7 +29,7 @@ public static class Programas
                         {
                             var nomeExe = Path.GetFileNameWithoutExtension(exe);
                             if (nomeExe.Contains("uninst", StringComparison.OrdinalIgnoreCase) || nomeExe.Contains("setup", StringComparison.OrdinalIgnoreCase)) continue;
-                            if (!achados.ContainsKey(nomeExe)) achados[nomeExe] = new ProgramaInfo(nomeExe, nome, "instalado");
+                            if (!achados.ContainsKey(nomeExe)) achados[nomeExe] = new ProgramaInfo(nomeExe, nome, "instalado", exe);
                         }
                     }
                     catch (Exception ex) { Log.Escrever("varredura " + nomeHive + ": " + ex.Message); }
@@ -46,7 +46,10 @@ public static class Programas
             try
             {
                 if (p.MainWindowHandle == IntPtr.Zero) continue;
-                lista.Add(new ProgramaInfo(p.ProcessName, p.MainWindowTitle is { Length: > 0 } t ? t : p.ProcessName, "aberto"));
+                string nome = p.ProcessName;
+                try { var pn = FileVersionInfo.GetVersionInfo(p.MainModule!.FileName).ProductName; if (!string.IsNullOrWhiteSpace(pn)) nome = pn; } catch { }
+                string caminho = ""; try { caminho = p.MainModule!.FileName; } catch { }
+                lista.Add(new ProgramaInfo(p.ProcessName, nome, "aberto", caminho));
             }
             catch (Exception ex) { Log.Escrever("aberto: " + ex.Message); }
             finally { p.Dispose(); }

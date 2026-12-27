@@ -302,7 +302,7 @@
 
         <div class="paper" id="paper">
           <h2>Comprovação de horas trabalhadas</h2>
-          <div class="meta2">Residência Vila Lima · Cliente: Marcos Lima · Período: 16/12 a 22/12/2026</div>
+          <div class="meta2" id="pMeta"></div>
           <table>
             <thead><tr><th>Data</th><th>Programa</th><th>Início → fim</th><th>Tempo</th><th>Origem</th></tr></thead>
             <tbody id="rRows"></tbody>
@@ -310,17 +310,17 @@
           <div class="tot">
             <div>
               <div style="font-size:12px;color:#5B6475">Total contabilizado</div>
-              <b class="num">21:40:12</b>
+              <b class="num" id="pTotal">00:00:00</b>
             </div>
             <div style="text-align:right">
-              <div style="font-size:12px;color:#5B6475">Valor (R$ 140,00/h)</div>
-              <b class="num">R$ 3.033,60</b>
+              <div style="font-size:12px;color:#5B6475"><span id="pVLabel">Valor</span></div>
+              <b class="num" id="pValor">—</b>
             </div>
           </div>
           <div class="foot">
-            <div>Registro automático: 6 sessões · Ajustes manuais: 0</div>
-            <div class="code">Código de verificação: 7F3A-91C2-B05E-44D8</div>
-            <div class="code">SHA-256 do log: 9c1e4f…b07a2d</div>
+            <div id="pReg"></div>
+            <div class="code" id="pCode"></div>
+            <div class="code" id="pSha"></div>
           </div>
         </div>
       </div>
@@ -501,12 +501,13 @@ function renderProgs(){
   const card = p => `<div class="prog ${p.sel?'sel':''}">
       <div class="ico" style="background:${ICONE[p.id]?"#1A1A1A":COR[p.id]};border:1px solid rgba(191,191,191,.18)">${ICONE[p.id]?`<img src="${ICONE[p.id]}" alt="" style="width:22px;height:22px;${p.id==="photoshop"?"":"filter:brightness(0) invert(1)"}">`:p.n[0]}</div>
       <div class="meta"><b>${p.n}</b><span>${p.manual?"Adicionado manualmente":"versão "+p.v}</span></div>
-      <label class="sw"><input type="checkbox" data-prog="${p.id}" ${p.sel?'checked':''}><span></span></label>${p.manual && REAL ? '<button class="btn sm ghost" data-rmman="'+p.id+'">Remover</button>' : ''}
+      <label class="sw"><input type="checkbox" data-prog="${p.id}" ${p.sel?'checked':''}><span></span></label>${REAL && p.caminho ? '<button class="btn sm ghost" data-abrir="'+p.id+'">Abrir</button>' : ''}${p.manual && REAL ? '<button class="btn sm ghost" data-rmman="'+p.id+'">Remover</button>' : ''}
     </div>`;
   $('#plistSel').innerHTML = list.filter(p=>p.sel).map(card).join('') || '<div class="sub-s">Nenhum programa</div>';
   $('#plistAll').innerHTML = list.filter(p=>!p.sel).map(card).join('');
   $('#selCount').textContent = PROGS.filter(p=>p.sel).length + ' contabilizados';
   document.querySelectorAll('[data-rmman]').forEach(b=>b.onclick=()=>{ bridge({cmd:'removerManual', exe:b.dataset.rmman}); });
+  document.querySelectorAll('[data-abrir]').forEach(b=>b.onclick=()=>{ const p=PROGS.find(x=>x.id===b.dataset.abrir); if(p&&p.caminho) bridge({cmd:'abrir', caminho:p.caminho}); });
   document.querySelectorAll('[data-prog]').forEach(i=>i.onchange=()=>{
     const p = PROGS.find(x=>x.id===i.dataset.prog); p.sel=i.checked; bridge({cmd:'selecionar', exe:p.id, on:i.checked}); renderProgs(); renderChips();
   });
@@ -598,7 +599,34 @@ function renderRSess(){
   document.querySelectorAll('[data-rs]').forEach(c=>c.onchange=()=>{ c.checked?rSel.add(c.dataset.rs):rSel.delete(c.dataset.rs); renderRSess(); });
   const b = $('#btnRSave'); b.textContent = 'Salvar sessões selecionadas ('+rSel.size+')'; b.disabled = rSel.size===0;
   b.onclick = () => openSave([...rSel]);
-}function updRep(){
+}async function updRepReal(){
+  const ativos = [...document.querySelectorAll('[data-rp].on')].map(b=>b.dataset.rp);
+  const per = $('#rPeriodo').value;
+  const maxIdade = per === 'Hoje' ? 0 : per === 'Este mês' ? 30 : 6;
+  const rows = SESS.filter(s => ativos.includes(s.prog) && s.age <= maxIdade && !s.saved_fora);
+  $('#rRows').innerHTML = rows.map(s => `<tr><td>${s.day}</td><td>${s.pn||PNAME[s.prog]||s.prog}</td><td class="num">${s.ini} → ${s.fim}</td><td class="num">${s.t}</td><td>${s.pausas!=='0' ? 'Automático · pausas '+s.pausas : 'Automático'}</td></tr>`).join('')
+    || '<tr><td colspan="5" style="color:#5B6475">Nenhuma sessão neste período para os programas marcados</td></tr>';
+  const segs = rows.reduce((a,s)=>a+(s.secs||0),0);
+  const hh = pad(Math.floor(segs/3600))+':'+pad(Math.floor(segs%3600/60))+':'+pad(segs%60);
+  const projNome = $('#rProj').value;
+  const proj = PROJ.find(p => p.n === projNome);
+  $('#pMeta').textContent = projNome + (proj && proj.cli ? ' · Cliente: ' + proj.cli : '') + ' · Período: ' + per;
+  $('#pTotal').textContent = hh;
+  if(proj && proj.rate > 0){
+    $('#pVLabel').textContent = 'Valor (R$ ' + proj.rate.toFixed(2).replace('.',',') + '/h)';
+    $('#pValor').textContent = 'R$ ' + ((segs/3600)*proj.rate).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
+  } else { $('#pVLabel').textContent = 'Valor'; $('#pValor').textContent = '—'; }
+  $('#pReg').textContent = 'Registro automático: ' + rows.length + ' sessões · Ajustes manuais: 0';
+  const base = JSON.stringify(rows.map(s => [s.id, s.day, s.ini, s.fim, s.secs]));
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(base));
+  const hex = [...new Uint8Array(buf)].map(b=>b.toString(16).padStart(2,'0')).join('');
+  $('#pCode').textContent = 'Código de verificação: ' + hex.slice(0,16).toUpperCase().match(/.{4}/g).join('-');
+  $('#pSha').textContent = 'SHA-256 do log: ' + hex.slice(0,12) + '…';
+  const n = rows.length;
+  $('#rSize').textContent = `PDF ≈ ${(60 + n*22)} KB · CSV ≈ ${(1 + n*0.9).toFixed(1).replace('.',',')} KB`;
+}
+function updRep(){
+  if(REAL) { updRepReal(); renderRSess(); return; }
   const ativos = [...document.querySelectorAll('[data-rp].on')].map(b=>b.dataset.rp);
   const rows = SESS.filter(s=>ativos.includes(s.prog) && s.age<=6).slice(0,7);
   $('#rRows').innerHTML = rows.map(s=>`<tr><td>${s.day.split(' · ')[1]||s.day}</td><td>${PNAME[s.prog]}</td><td class="num nw">${s.ini} → ${s.fim}</td><td class="num">${s.t}</td><td>${s.pausadaInat?'Automático · pausa 14 min':'Automático'}</td></tr>`).join('') || '<tr><td colspan="5" style="color:#5B6475">Nenhum programa marcado</td></tr>';
@@ -663,7 +691,7 @@ function meeLive(e){
 function meeSessoes(lista, prazo){
   if(!REAL) return;
   PRAZO = prazo;
-  SESS = lista.map(s => ({ id:s.id, age: Math.floor(s.idade), day: s.dia, prog: s.programa, pn: s.programa, proj: '—', ini: s.inicio, fim: s.fim, t: hms(s.segundos), pausas: String(s.pausas), saved: s.salva }));
+  SESS = lista.map(s => ({ id:s.id, age: Math.floor(s.idade), day: s.dia, prog: s.programa, pn: s.programa, proj: '—', ini: s.inicio, fim: s.fim, t: hms(s.segundos), secs: s.segundos, pausas: String(s.pausas), saved: s.salva }));
   renderHist();
 }
 function meeConfig(c){
@@ -676,7 +704,7 @@ function meeConfig(c){
 function meeProgramas(lista){
   if(!REAL) return;
   const rot = {aberto:'em execução', manual:'adicionado manualmente', instalado:'instalado', selecionado:'selecionado'};
-  PROGS = lista.map(p => ({ id:p.exe, n:p.nome, v:rot[p.origem]||'', sel:p.sel, manual:p.origem==='manual' }));
+  PROGS = lista.map(p => ({ id:p.exe, n:p.nome, v:rot[p.origem]||'', sel:p.sel, manual:p.origem==='manual', caminho:p.caminho }));
   $('#btnScan').textContent = 'Varrer programas'; $('#btnScan').disabled = false;
   renderProgs(); renderChips();
 }

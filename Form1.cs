@@ -102,10 +102,10 @@ public class Form1 : Form
     void EnviarProgramas(List<ProgramaInfo> abertos)
     {
         var mapa = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
-        void Add(string exe, string nome, string origem) { if (!mapa.ContainsKey(exe)) mapa[exe] = new { exe, nome, origem, sel = cfg.Selecionados.Contains(exe, StringComparer.OrdinalIgnoreCase) }; }
-        foreach (var m in cfg.Manuais) Add(m.Exe, m.Nome, "manual");
-        foreach (var a in abertos) Add(a.Exe, a.Nome, "aberto");
-        foreach (var i in instalados) Add(i.Exe, i.Nome, "instalado");
+        void Add(string exe, string nome, string origem, string caminho = "") { if (!mapa.ContainsKey(exe)) mapa[exe] = new { exe, nome, origem, caminho, sel = cfg.Selecionados.Contains(exe, StringComparer.OrdinalIgnoreCase) }; }
+        foreach (var m in cfg.Manuais) Add(m.Exe, m.Nome, "manual", m.Caminho);
+        foreach (var a in abertos) Add(a.Exe, a.Nome, "aberto", a.Caminho);
+        foreach (var i in instalados) Add(i.Exe, i.Nome, "instalado", i.Caminho);
         foreach (var s in cfg.Selecionados) Add(s, s, "selecionado");
         Js("meeProgramas(" + JsonSerializer.Serialize(mapa.Values) + ")");
     }
@@ -139,9 +139,18 @@ public class Form1 : Form
                         var exe = Path.GetFileNameWithoutExtension(dlg.FileName);
                         if (!cfg.Manuais.Any(m => m.Exe.Equals(exe, StringComparison.OrdinalIgnoreCase)))
                             cfg.Manuais.Add(new Manual { Exe = exe, Nome = nome, Caminho = dlg.FileName });
+                        if (!cfg.Selecionados.Any(s => s.Equals(exe, StringComparison.OrdinalIgnoreCase)))
+                            cfg.Selecionados.Add(exe);
+                        monitor.Selecionados.Add(exe);
                         cfg.Salvar();
+                        EnviarConfig();
                         EnviarProgramas(Programas.Abertos());
                     }
+                break;
+            case "abrir":
+                var caminhoAbrir = r.GetProperty("caminho").GetString();
+                if (!string.IsNullOrEmpty(caminhoAbrir) && File.Exists(caminhoAbrir))
+                    Process.Start(new ProcessStartInfo(caminhoAbrir) { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(caminhoAbrir) });
                 break;
             case "removerManual":
                 var ex = r.GetProperty("exe").GetString()!;
